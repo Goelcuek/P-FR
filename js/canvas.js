@@ -110,7 +110,7 @@ const Canvas = (() => {
     el.style.zIndex = it.type === 'frame' ? '1' : String(Math.max(3, 10 + Math.round(it.z || 0)));
     el.style.setProperty('--tc', T.color);
     if (it.type === 'note' || it.type === 'frame') el.style.setProperty('--sw', SWATCHES[it.color] || SWATCHES.yellow);
-    el.innerHTML = Cards.html(it) + (it.type === 'frame' ? '' : '<div class="conn" title="Drag to link to another card"></div>') + '<div class="rsz" title="Resize"></div>';
+    el.innerHTML = Cards.html(it) + (it.type === 'frame' ? '' : '<div class="conn" title="' + U.esc(L('Drag to link to another card')) + '"></div>') + '<div class="rsz" title="' + U.esc(L('Resize')) + '"></div>';
     Files.hydrate(el);
     scheduleEdges();
     scheduleMini();
@@ -211,7 +211,7 @@ const Canvas = (() => {
 
   /* ---------- filter ---------- */
   function matches(it) {
-    const q = filter.text.trim().toLowerCase();
+    const q = U.fold(filter.text.trim());
     if (q && !Rules.searchText(it).includes(q)) return false;
     switch (filter.mode) {
       case 'open': return !Rules.isActionable(it) || !Rules.isDone(it);
@@ -548,7 +548,7 @@ const Canvas = (() => {
   function link(from, to) {
     if (from === to) return;
     const exists = Store.edgesOf(boardId).some((e) => (e.from === from && e.to === to) || (e.from === to && e.to === from));
-    if (exists) return toast('Those cards are already linked');
+    if (exists) return toast(L('Those cards are already linked'));
     Store.create('edges', { id: U.uid(), boardId, from, to }, { label: 'Link' });
   }
 
@@ -617,9 +617,9 @@ const Canvas = (() => {
       const id = edgeHit.dataset.edge;
       selEdge = id; scheduleEdges();
       return App.menu(e.clientX, e.clientY, [
-        { label: 'Label link…', fn: () => { const ed = Store.data.edges.get(id); const l = prompt('Link label (e.g. "blocks", "feeds", "depends on")', ed.label || ''); if (l !== null) Store.update('edges', id, { label: l.trim() }); } },
-        { label: 'Reverse direction', fn: () => { const ed = Store.data.edges.get(id); Store.update('edges', id, { from: ed.to, to: ed.from }); } },
-        { label: 'Delete link', danger: true, fn: () => Store.remove('edges', id) },
+        { label: L('Label link…'), fn: () => { const ed = Store.data.edges.get(id); const l = prompt(L('Link label (e.g. "blocks", "feeds", "depends on")'), ed.label || ''); if (l !== null) Store.update('edges', id, { label: l.trim() }); } },
+        { label: L('Reverse direction'), fn: () => { const ed = Store.data.edges.get(id); Store.update('edges', id, { from: ed.to, to: ed.from }); } },
+        { label: L('Delete link'), danger: true, fn: () => Store.remove('edges', id) },
       ]);
     }
     if (c) {
@@ -627,24 +627,24 @@ const Canvas = (() => {
       if (!sel.has(id)) setSelection([id]);
       const it = Store.item(id);
       const items = [];
-      if (Rules.isActionable(it)) items.push({ label: Rules.isDone(it) ? 'Reopen' : 'Mark done', fn: () => Store.batch(() => selected().forEach((sid) => { const x = Store.item(sid); if (Rules.isActionable(x)) Store.update('items', sid, Rules.donePatch(x, !Rules.isDone(it))); })) });
+      if (Rules.isActionable(it)) items.push({ label: L(Rules.isDone(it) ? 'Reopen' : 'Mark done'), fn: () => Store.batch(() => selected().forEach((sid) => { const x = Store.item(sid); if (Rules.isActionable(x)) Store.update('items', sid, Rules.donePatch(x, !Rules.isDone(it))); })) });
       items.push(
-        { label: 'Edit', fn: () => Inspector.focusMain() },
-        { label: 'Duplicate', key: 'Ctrl+D', fn: duplicateSelected },
-        { label: 'Bring to front', fn: () => toFront(selected()) },
-        { label: 'Send to back', fn: () => { const mn = Math.min(0, ...Store.itemsOf(boardId).map((i) => i.z || 0)); Store.batch(() => selected().forEach((sid, k) => Store.update('items', sid, { z: mn - 1 - k }))); } },
+        { label: L('Edit'), fn: () => Inspector.focusMain() },
+        { label: L('Duplicate'), key: 'Ctrl+D', fn: duplicateSelected },
+        { label: L('Bring to front'), fn: () => toFront(selected()) },
+        { label: L('Send to back'), fn: () => { const mn = Math.min(0, ...Store.itemsOf(boardId).map((i) => i.z || 0)); Store.batch(() => selected().forEach((sid, k) => Store.update('items', sid, { z: mn - 1 - k }))); } },
       );
-      if (TYPES[it.type].fields.includes('attachments')) items.push({ label: 'Attach file…', fn: () => App.attachTo(id) });
-      if (it.type !== 'frame' && it.type !== 'note') items.push({ label: 'Convert to…', sub: true, fn: () => App.typeMenu(e.clientX, e.clientY, (t) => convert(id, t), 'Convert to') });
-      items.push({ sep: true }, { label: `Delete${sel.size > 1 ? ` ${sel.size} cards` : ''}`, key: 'Del', danger: true, fn: deleteSelected });
+      if (TYPES[it.type].fields.includes('attachments')) items.push({ label: L('Attach file…'), fn: () => App.attachTo(id) });
+      if (it.type !== 'frame' && it.type !== 'note') items.push({ label: L('Convert to…'), sub: true, fn: () => App.typeMenu(e.clientX, e.clientY, (t) => convert(id, t), L('Convert to')) });
+      items.push({ sep: true }, { label: sel.size > 1 ? L('Delete {n} cards', { n: sel.size }) : L('Delete'), key: 'Del', danger: true, fn: deleteSelected });
       return App.menu(e.clientX, e.clientY, items);
     }
     const p = toWorld(e.clientX, e.clientY);
-    App.typeMenu(e.clientX, e.clientY, (type) => addItem(type, { x: p.x, y: p.y }), 'Add here', [
+    App.typeMenu(e.clientX, e.clientY, (type) => addItem(type, { x: p.x, y: p.y }), L('Add here'), [
       { sep: true },
-      { label: 'Upload files here…', fn: () => App.pickFiles(p) },
-      ...(clipboard ? [{ label: `Paste ${clipboard.items.length} card(s)`, fn: () => paste(p) }] : []),
-      { label: 'Fit to screen', key: 'F', fn: () => fit() },
+      { label: L('Upload files here…'), fn: () => App.pickFiles(p) },
+      ...(clipboard ? [{ label: L('Paste {n} card(s)', { n: clipboard.items.length }), fn: () => paste(p) }] : []),
+      { label: L('Fit to screen'), key: 'F', fn: () => fit() },
     ]);
   }
 
@@ -655,7 +655,7 @@ const Canvas = (() => {
     let pos = at;
     if (!pos) pos = freeSpot(T.w, type === 'frame' ? T.h : 140);
     const it = newItem(boardId, type, { x: snap(pos.x), y: snap(pos.y), z: type === 'frame' ? 0 : Store.maxZ(boardId) + 1, ...props });
-    Store.create('items', it, { label: 'Add ' + T.label });
+    Store.create('items', it, { label: L('Add {type}', { type: T.label }) });
     setSelection([it.id]);
     if (!opts.noFocus) Inspector.focusMain();
     return it;
@@ -693,7 +693,7 @@ const Canvas = (() => {
     const ids = selected(); if (!ids.length) return;
     Store.batch(() => ids.forEach((id) => Store.remove('items', id)), 'Delete');
     setSelection([]);
-    toast(`Deleted ${ids.length} card${ids.length > 1 ? 's' : ''}`, { actions: [{ label: 'Undo', fn: () => App.undo() }] });
+    toast(L(ids.length > 1 ? 'Deleted {n} cards' : 'Deleted 1 card', { n: ids.length }), { actions: [{ label: L('Undo'), fn: () => App.undo() }] });
   }
 
   function toFront(ids) {

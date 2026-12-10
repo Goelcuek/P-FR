@@ -15,10 +15,10 @@
     <button id="homeBtn" class="logo" title="All projects"><span class="logo-txt">P-FR</span></button>
     <div id="boardTitle" class="board-only" title="Project settings"><span id="boardDot"></span><span id="boardName"></span><span class="caret"></span></div>
     <nav id="tabs" class="board-only">
-      <button data-view="canvas" title="Canvas (1)"><span>Canvas</span></button>
-      <button data-view="actions" title="Actions list (2)"><span>Actions</span><b id="tabOverdue" class="badge" hidden></b></button>
-      <button data-view="timeline" title="Timeline (3)"><span>Timeline</span></button>
-      <button data-view="dashboard" title="Dashboard (4)"><span>Dashboard</span></button>
+      <button data-view="canvas" title="Canvas (1)"><span data-l>Canvas</span></button>
+      <button data-view="actions" title="Actions list (2)"><span data-l>Actions</span><b id="tabOverdue" class="badge" hidden></b></button>
+      <button data-view="timeline" title="Timeline (3)"><span data-l>Timeline</span></button>
+      <button data-view="dashboard" title="Dashboard (4)"><span data-l>Dashboard</span></button>
     </nav>
     <span class="spacer"></span>
     <div class="filter board-only canvas-only">
@@ -29,7 +29,8 @@
     <button id="redoBtn" class="icon-btn" title="Redo (Ctrl+Shift+Z)" disabled></button>
     <button id="searchBtn" class="icon-btn" title="Search everything (Ctrl+K)"></button>
     <button id="bellBtn" class="icon-btn" title="Overdue & due today"><b id="bellCount" class="badge" hidden></b></button>
-    <button id="reportBtn" class="btn sm board-only" title="Printable status report (Ctrl+P)">Report</button>
+    <button id="reportBtn" class="btn sm board-only" title="Printable status report (Ctrl+P)" data-l>Report</button>
+    <button id="langBtn" class="btn sm lang-btn" title="Language / Dil"></button>
     <button id="themeBtn" class="icon-btn" title="Light / dark"></button>
     <button id="menuBtn" class="icon-btn" title="Menu"></button>
   </header>
@@ -50,7 +51,7 @@
             <button id="zoomIn" title="Zoom in (+)"></button>
             <button id="zoomFit" title="Fit to screen (F)"></button>
           </div>
-          <div class="drop-hint">Drop photos, files or folders to add them to the board</div>
+          <div class="drop-hint" data-l>Drop photos, files or folders to add them to the board</div>
         </div>
         <div id="actionsView" class="subview"></div>
         <div id="timelineView" class="subview"></div>
@@ -66,6 +67,8 @@
   <datalist id="ownersList"></datalist>
   <div id="toasts"></div>
 
+  <script src="js/i18n.js"></script>
+  <script src="js/lang-tr.js"></script>
   <script src="js/util.js"></script>
   <script src="js/icons.js"></script>
   <script src="js/db.js"></script>

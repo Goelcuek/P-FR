@@ -26,31 +26,31 @@ const U = {
     const d = U.pdate(s); if (!d) return '';
     const o = { day: 'numeric', month: 'short' };
     if (long || d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
-    return d.toLocaleDateString(undefined, o);
+    return d.toLocaleDateString(LOCALE, o);
   },
   fmtDT(v) {
     if (!v) return '';
     const d = typeof v === 'number' ? new Date(v) : new Date(v);
     if (isNaN(d)) return '';
-    return d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   },
-  fmtTime(v) { const d = new Date(v); return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); },
+  fmtTime(v) { const d = new Date(v); return d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); },
   ago(ts) {
     if (!ts) return '';
     const s = (Date.now() - ts) / 1000;
-    if (s < 60) return 'just now';
-    if (s < 3600) return Math.floor(s / 60) + ' min ago';
-    if (s < 86400) return Math.floor(s / 3600) + ' h ago';
-    if (s < 86400 * 30) return Math.floor(s / 86400) + ' d ago';
-    return new Date(ts).toLocaleDateString();
+    if (s < 60) return L('just now');
+    if (s < 3600) return L('{n} min ago', { n: Math.floor(s / 60) });
+    if (s < 86400) return L('{n} h ago', { n: Math.floor(s / 3600) });
+    if (s < 86400 * 30) return L('{n} d ago', { n: Math.floor(s / 86400) });
+    return new Date(ts).toLocaleDateString(LOCALE);
   },
   rel(s) {
     const n = U.daysUntil(s);
     if (n === null) return '';
-    if (n === 0) return 'today';
-    if (n === 1) return 'tomorrow';
-    if (n === -1) return '1 day late';
-    return n < 0 ? `${-n} days late` : `in ${n} days`;
+    if (n === 0) return L('today');
+    if (n === 1) return L('tomorrow');
+    if (n === -1) return L('1 day late');
+    return n < 0 ? L('{n} days late', { n: -n }) : L('in {n} days', { n });
   },
   /* datetime-local string for a Date */
   dtLocal(d) { return `${U.dstr(d)}T${U.pad(d.getHours())}:${U.pad(d.getMinutes())}`; },
@@ -64,8 +64,11 @@ const U = {
   fmtNum(v) {
     if (v == null || v === '' || isNaN(v)) return '–';
     const n = Number(v);
-    return Math.abs(n) >= 1000 ? n.toLocaleString(undefined, { maximumFractionDigits: 0 }) : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+    return Math.abs(n) >= 1000 ? n.toLocaleString(LOCALE, { maximumFractionDigits: 0 }) : n.toLocaleString(LOCALE, { maximumFractionDigits: 2 });
   },
+
+  /* Lower-case and drop accents so "is" finds "İş" and "sasi" finds "şasi". */
+  fold: (s) => String(s ?? '').toLocaleLowerCase(LANG === 'tr' ? 'tr' : 'en').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i'),
 
   debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; },
 

@@ -5,15 +5,30 @@ const App = (() => {
   let view = 'canvas';
   let screen = 'home';
   let spaceDown = false;
+  const DOCK_SHORT = { issue: 'Issue', part: 'Part' };
   const BOARD_COLORS = ['#3c6e9f', '#3d7d5c', '#9a7420', '#b04040', '#5d63a3', '#3a7480', '#7d5a7d', '#b0652b', '#5f6b7a'];
 
   /* ---------- boot ---------- */
+  /* Static text and tooltips that are written in index.html */
+  function translatePage() {
+    U.$$('[data-l]').forEach((n) => { n.textContent = L(n.textContent.trim()); });
+    U.$$('[title]').forEach((n) => { n.title = L.maybe(n.title); });
+    U.$$('[placeholder]').forEach((n) => { n.placeholder = L.maybe(n.placeholder); });
+    const lb = U.$('#langBtn');
+    if (lb) {
+      lb.innerHTML = `<span class="${LANG === 'en' ? 'on' : ''}">EN</span><span class="${LANG === 'tr' ? 'on' : ''}">TR</span>`;
+      lb.title = LANG === 'tr' ? 'Dil: Türkçe. Switch to English' : 'Language: English. Türkçe\'ye geç';
+      lb.onclick = () => L.setLang(LANG === 'tr' ? 'en' : 'tr');
+    }
+  }
+
   async function boot() {
+    translatePage();
     try {
       await DB.open();
       await Store.load();
     } catch (e) {
-      document.body.innerHTML = `<div class="fatal"><h1>Storage unavailable</h1><p>${U.esc(e.message || e)}</p><p>This app keeps your data in the browser (IndexedDB). Private / incognito windows or blocked site storage prevent that.</p></div>`;
+      document.body.innerHTML = `<div class="fatal"><h1>${L("Storage unavailable")}</h1><p>${U.esc(e.message || e)}</p><p>${L("This app keeps your data in the browser (IndexedDB). Private / incognito windows or blocked site storage prevent that.")}</p></div>`;
       return;
     }
     for (const [id, ic] of [['undoBtn', 'undo'], ['redoBtn', 'redo'], ['searchBtn', 'search'], ['menuBtn', 'more'], ['zoomOut', 'minus'], ['zoomIn', 'plus'], ['zoomFit', 'fit'], ['inspClose', 'close']]) U.$('#' + id).innerHTML = U.icon(ic);
@@ -133,10 +148,10 @@ const App = (() => {
   /* ---------- home ---------- */
   function renderHome() {
     const root = U.$('#home');
-    const q = (U.$('#homeSearch') && U.$('#homeSearch').value || '').toLowerCase();
+    const q = U.fold(U.$('#homeSearch') && U.$('#homeSearch').value || '');
     const showArchived = !!Store.meta.showArchived;
     const boards = [...Store.data.boards.values()]
-      .filter((b) => (showArchived || !b.archived) && (!q || [b.name, b.customer, b.partNo, b.lead].join(' ').toLowerCase().includes(q)))
+      .filter((b) => (showArchived || !b.archived) && (!q || U.fold([b.name, b.customer, b.partNo, b.lead].join(' ')).includes(q)))
       .sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || 0) - (a.updated || 0));
     const all = Store.allItems();
     const gm = Metrics.of(all);
@@ -146,34 +161,34 @@ const App = (() => {
     root.innerHTML = `
       <div class="home-wrap">
         <div class="home-top">
-          <div><h1>Projects</h1><div class="muted">${Store.data.boards.size} projects · ${gm.open.length} open items${gm.overdue.length ? ` · <b class="bad-t">${gm.overdue.length} overdue</b>` : ''} · everything saved in this browser</div></div>
+          <div><h1>${L("Projects")}</h1><div class="muted">${U.esc(L('{n} projects', { n: Store.data.boards.size }))} · ${U.esc(L('{n} open items', { n: gm.open.length }))}${gm.overdue.length ? ` · <b class="bad-t">${U.esc(L('{n} overdue', { n: gm.overdue.length }))}</b>` : ''} · ${U.esc(L('everything saved in this browser'))}</div></div>
           <span class="spacer"></span>
-          <input id="homeSearch" class="inp" placeholder="Search projects…" value="${U.esc(q)}">
-          <button class="btn" data-a="import">Import backup</button>
-          <button class="btn primary" data-a="new">New project</button>
+          <input id="homeSearch" class="inp" placeholder="${L("Search projects…")}" value="${U.esc(q)}">
+          <button class="btn" data-a="import">${L("Import backup")}</button>
+          <button class="btn primary" data-a="new">${L("New project")}</button>
         </div>
-        ${gm.overdue.length || gm.week.length ? `<div class="home-focus"><h3>Your follow-ups</h3><div class="focus-list">${[...gm.overdue, ...gm.week.filter((x) => !gm.overdue.includes(x))].slice(0, 8).map((it) => `<div class="li-row ${Rules.isOverdue(it) ? 'overdue' : ''}" data-item="${U.esc(it.id)}"><span class="tbadge" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<span class="muted small"> · ${U.esc((Store.board(it.boardId) || {}).name || '')}</span></span>${it.owner ? U.avatar(it.owner, 'xs') : ''}<span class="due ${Rules.dueTone(it)}">${U.esc(U.rel(Rules.due(it)))}</span></div>`).join('')}</div></div>` : ''}
+        ${gm.overdue.length || gm.week.length ? `<div class="home-focus"><h3>${L("Your follow-ups")}</h3><div class="focus-list">${[...gm.overdue, ...gm.week.filter((x) => !gm.overdue.includes(x))].slice(0, 8).map((it) => `<div class="li-row ${Rules.isOverdue(it) ? 'overdue' : ''}" data-item="${U.esc(it.id)}"><span class="tbadge" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<span class="muted small"> · ${U.esc((Store.board(it.boardId) || {}).name || '')}</span></span>${it.owner ? U.avatar(it.owner, 'xs') : ''}<span class="due ${Rules.dueTone(it)}">${U.esc(U.rel(Rules.due(it)))}</span></div>`).join('')}</div></div>` : ''}
         <div class="board-grid">
           ${boards.map((b) => {
             const m = Metrics.of(Store.itemsOf(b.id));
             const next = m.ms.find((x) => !Rules.isDone(x));
             const rag = b.rag ? { G: 'ok', A: 'warn', R: 'bad' }[b.rag] : m.health;
             return `<div class="bcard ${b.archived ? 'archived' : ''}" data-board="${U.esc(b.id)}" style="--bc:${U.esc(b.color || '#3c6e9f')}">
-              <div class="bc-top"><span class="health-dot ${rag}" title="Status"></span><h3>${U.esc(b.name)}${b.pinned ? ' <span class="muted small">(pinned)</span>' : ''}</h3><button class="icon-btn" data-menu="${U.esc(b.id)}" title="More">${U.icon('more')}</button></div>
+              <div class="bc-top"><span class="health-dot ${rag}" title="${L("Status")}"></span><h3>${U.esc(b.name)}${b.pinned ? ` <span class="muted small">(${U.esc(L('pinned'))})</span>` : ''}</h3><button class="icon-btn" data-menu="${U.esc(b.id)}" title="${L("More")}">${U.icon('more')}</button></div>
               <div class="muted small">${[b.customer, b.partNo].filter(Boolean).map(U.esc).join(' · ') || '&nbsp;'}</div>
               <div class="bc-stats">
-                <div><b>${m.open.length}</b><span>open</span></div>
-                <div class="${m.overdue.length ? 'bad' : ''}"><b>${m.overdue.length}</b><span>overdue</span></div>
-                <div class="${m.openIssues.length ? 'warn' : ''}"><b>${m.openIssues.length}</b><span>issues</span></div>
-                <div><b>${m.msDone}/${m.ms.length}</b><span>milestones</span></div>
+                <div><b>${m.open.length}</b><span>${L("open")}</span></div>
+                <div class="${m.overdue.length ? 'bad' : ''}"><b>${m.overdue.length}</b><span>${L("overdue")}</span></div>
+                <div class="${m.openIssues.length ? 'warn' : ''}"><b>${m.openIssues.length}</b><span>${L("issues")}</span></div>
+                <div><b>${m.msDone}/${m.ms.length}</b><span>${L("milestones")}</span></div>
               </div>
-              ${next ? `<div class="bc-next ${Rules.dueTone(next)}">Next: ${U.esc(titleOf(next))} · ${U.esc(U.rel(next.due))}</div>` : '<div class="bc-next muted">No upcoming milestone</div>'}
-              <div class="small muted">${b.archived ? 'Archived · ' : ''}Updated ${U.esc(U.ago(b.updated))}</div>
+              ${next ? `<div class="bc-next ${Rules.dueTone(next)}">${U.esc(L('Next:'))} ${U.esc(titleOf(next))} · ${U.esc(U.rel(next.due))}</div>` : '<div class="bc-next muted">' + L("No upcoming milestone") + '</div>'}
+              <div class="small muted">${b.archived ? U.esc(L('Archived')) + ' · ' : ''}${U.esc(L('Updated {t}', { t: U.ago(b.updated) }))}</div>
             </div>`;
           }).join('')}
-          <button class="bcard new" data-a="new">${U.icon('plus')}New project</button>
+          <button class="bcard new" data-a="new">${U.icon('plus')}${U.esc(L('New project'))}</button>
         </div>
-        ${archivedCount ? `<div class="center"><button class="btn ghost sm" data-a="arch">${showArchived ? 'Hide' : 'Show'} ${archivedCount} archived</button></div>` : ''}
+        ${archivedCount ? `<div class="center"><button class="btn ghost sm" data-a="arch">${U.esc(L(showArchived ? 'Hide {n} archived' : 'Show {n} archived', { n: archivedCount }))}</button></div>` : ''}
       </div>`;
 
     const s = U.$('#homeSearch');
@@ -191,14 +206,14 @@ const App = (() => {
         e.stopPropagation();
         const id = btn.dataset.menu; const b = Store.board(id);
         menu(e.clientX, e.clientY, [
-          { label: 'Open', fn: () => openBoard(id, 'canvas') },
-          { label: 'Settings…', fn: () => boardSettings(id) },
-          { label: b.pinned ? 'Unpin' : 'Pin to top', fn: () => Store.update('boards', id, { pinned: !b.pinned }) },
-          { label: 'Duplicate', fn: () => duplicateBoard(id) },
-          { label: 'Export backup (.json)', fn: () => exportData([id]) },
-          { label: b.archived ? 'Unarchive' : 'Archive', fn: () => Store.update('boards', id, { archived: !b.archived }) },
+          { label: L('Open|verb'), fn: () => openBoard(id, 'canvas') },
+          { label: L('Settings…'), fn: () => boardSettings(id) },
+          { label: L(b.pinned ? 'Unpin' : 'Pin to top'), fn: () => Store.update('boards', id, { pinned: !b.pinned }) },
+          { label: L('Duplicate'), fn: () => duplicateBoard(id) },
+          { label: L('Export backup (.json)'), fn: () => exportData([id]) },
+          { label: L(b.archived ? 'Unarchive' : 'Archive'), fn: () => Store.update('boards', id, { archived: !b.archived }) },
           { sep: true },
-          { label: 'Delete project…', danger: true, fn: () => deleteBoard(id) },
+          { label: L('Delete project…'), danger: true, fn: () => deleteBoard(id) },
         ]);
       };
     });
@@ -209,33 +224,33 @@ const App = (() => {
     let tpl = 'blank';
     let color = BOARD_COLORS[Store.data.boards.size % BOARD_COLORS.length];
     const m = modal(`
-      <h2>${first ? 'New project' : 'New project'}</h2>
-      ${first ? '<p class="muted">A blank-canvas project follow-up tool for the shop floor. Start from a template or a blank board. Everything stays in this browser and works offline.</p>' : ''}
+      <h2>${U.esc(L('New project'))}</h2>
+      ${first ? '<p class="muted">' + L("A blank-canvas project follow-up tool for the shop floor. Start from a template or a blank board. Everything stays in this browser and works offline.") + '</p>' : ''}
       <div class="grid2">
-        <div class="fld"><label>Project name</label><input class="inp big" data-k="name" placeholder="e.g. Bracket X12: launch Line 4" autofocus></div>
-        <div class="fld"><label>Customer / internal sponsor</label><input class="inp" data-k="customer" placeholder="optional"></div>
-        <div class="fld"><label>Part no. / program</label><input class="inp" data-k="partNo" placeholder="optional"></div>
-        <div class="fld"><label>SOP / target date</label><input type="date" class="inp" data-k="sop"></div>
+        <div class="fld"><label>${L("Project name")}</label><input class="inp big" data-k="name" placeholder="${L("e.g. Bracket X12: launch Line 4")}" autofocus></div>
+        <div class="fld"><label>${L("Customer / internal sponsor")}</label><input class="inp" data-k="customer" placeholder="${L("optional")}"></div>
+        <div class="fld"><label>${L("Part no. / program")}</label><input class="inp" data-k="partNo" placeholder="${L("optional")}"></div>
+        <div class="fld"><label>${L("SOP / target date")}</label><input type="date" class="inp" data-k="sop"></div>
       </div>
-      <div class="fld"><label>Colour</label><div class="swatches">${BOARD_COLORS.map((c) => `<button class="sw ${c === color ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
-      <div class="fld"><label>Start from</label>
-        <div class="tpl-grid">${Object.entries(TEMPLATES).map(([k, t]) => `<button class="tpl ${k === tpl ? 'on' : ''}" data-t="${k}"><b>${U.esc(t.name)}</b><span class="small muted">${U.esc(t.desc)}</span></button>`).join('')}</div>
+      <div class="fld"><label>${L("Colour")}</label><div class="swatches">${BOARD_COLORS.map((c) => `<button class="sw ${c === color ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
+      <div class="fld"><label>${L("Start from")}</label>
+        <div class="tpl-grid">${Object.entries(TEMPLATES).map(([k, t]) => `<button class="tpl ${k === tpl ? 'on' : ''}" data-t="${k}"><b>${U.esc(L(t.name))}</b><span class="small muted">${U.esc(L(t.desc))}</span></button>`).join('')}</div>
       </div>
-      <div class="modal-foot">${first ? '<button class="btn ghost" data-a="import">Import a backup instead</button>' : ''}<span class="spacer"></span><button class="btn ghost" data-a="cancel">Cancel</button><button class="btn primary" data-a="ok">Create project</button></div>`, 'wide');
+      <div class="modal-foot">${first ? '<button class="btn ghost" data-a="import">' + L("Import a backup instead") + '</button>' : ''}<span class="spacer"></span><button class="btn ghost" data-a="cancel">${L("Cancel")}</button><button class="btn primary" data-a="ok">${L("Create project")}</button></div>`, 'wide');
     const el = m.el;
-    el.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { tpl = b.dataset.t; el.querySelectorAll('[data-t]').forEach((x) => x.classList.toggle('on', x === b)); const n = el.querySelector('[data-k=name]'); if (!n.value && tpl !== 'blank') n.placeholder = TEMPLATES[tpl].name; }; });
+    el.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { tpl = b.dataset.t; el.querySelectorAll('[data-t]').forEach((x) => x.classList.toggle('on', x === b)); const n = el.querySelector('[data-k=name]'); if (!n.value && tpl !== 'blank') n.placeholder = L(TEMPLATES[tpl].name); }; });
     el.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { color = b.dataset.c; el.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === b)); }; });
     el.querySelector('[data-a=cancel]').onclick = m.close;
     const imp = el.querySelector('[data-a=import]'); if (imp) imp.onclick = () => { m.close(); importBackup(); };
     const create = () => {
       const v = (k) => el.querySelector(`[data-k=${k}]`).value.trim();
-      const name = v('name') || (tpl !== 'blank' ? TEMPLATES[tpl].name : 'Untitled project');
+      const name = v('name') || (tpl !== 'blank' ? L(TEMPLATES[tpl].name) : L('Untitled project'));
       const b = Store.create('boards', { id: U.uid(), name, customer: v('customer'), partNo: v('partNo'), sop: v('sop'), color, template: tpl, rag: null, desc: '' }, { history: false });
       instantiateTemplate(b.id, tpl);
       m.close();
       openBoard(b.id, 'canvas');
       setTimeout(() => Canvas.fit(), 60);
-      if (tpl === 'blank') setTimeout(() => toast('Tip: double-click anywhere for a note, press <b>T</b> for an action, or drop photos, files or folders onto the canvas.', { html: true, timeout: 7000 }), 400);
+      if (tpl === 'blank') setTimeout(() => toast(U.esc(L('Tip: double-click anywhere for a note, press {key} for an action, or drop photos, files or folders onto the canvas.')).replace('{key}', '<b>T</b>'), { html: true, timeout: 7000 }), 400);
     };
     el.querySelector('[data-a=ok]').onclick = create;
     el.querySelector('[data-k=name]').onkeydown = (e) => { if (e.key === 'Enter') create(); };
@@ -246,18 +261,18 @@ const App = (() => {
     const b = Store.board(id); if (!b) return;
     let color = b.color;
     const m = modal(`
-      <h2>Project settings</h2>
+      <h2>${L("Project settings")}</h2>
       <div class="grid2">
-        <div class="fld"><label>Name</label><input class="inp big" data-k="name" value="${U.esc(b.name)}"></div>
-        <div class="fld"><label>Project lead</label><input class="inp" data-k="lead" list="ownersList" value="${U.esc(b.lead || '')}"></div>
-        <div class="fld"><label>Customer / sponsor</label><input class="inp" data-k="customer" value="${U.esc(b.customer || '')}"></div>
-        <div class="fld"><label>Part no. / program</label><input class="inp" data-k="partNo" value="${U.esc(b.partNo || '')}"></div>
-        <div class="fld"><label>SOP / target date</label><input type="date" class="inp" data-k="sop" value="${U.esc(b.sop || '')}"></div>
-        <div class="fld"><label>Overall status</label><select class="inp" data-k="rag"><option value="">Automatic (from data)</option><option value="G" ${b.rag === 'G' ? 'selected' : ''}>Green</option><option value="A" ${b.rag === 'A' ? 'selected' : ''}>Amber</option><option value="R" ${b.rag === 'R' ? 'selected' : ''}>Red</option></select></div>
+        <div class="fld"><label>${L("Name")}</label><input class="inp big" data-k="name" value="${U.esc(b.name)}"></div>
+        <div class="fld"><label>${L("Project lead")}</label><input class="inp" data-k="lead" list="ownersList" value="${U.esc(b.lead || '')}"></div>
+        <div class="fld"><label>${L("Customer / sponsor")}</label><input class="inp" data-k="customer" value="${U.esc(b.customer || '')}"></div>
+        <div class="fld"><label>${L("Part no. / program")}</label><input class="inp" data-k="partNo" value="${U.esc(b.partNo || '')}"></div>
+        <div class="fld"><label>${L("SOP / target date")}</label><input type="date" class="inp" data-k="sop" value="${U.esc(b.sop || '')}"></div>
+        <div class="fld"><label>${L("Overall status")}</label><select class="inp" data-k="rag"><option value="">${L("Automatic (from data)")}</option><option value="G" ${b.rag === 'G' ? 'selected' : ''}>${L("Green")}</option><option value="A" ${b.rag === 'A' ? 'selected' : ''}>${L("Amber")}</option><option value="R" ${b.rag === 'R' ? 'selected' : ''}>${L("Red")}</option></select></div>
       </div>
-      <div class="fld"><label>Scope / description</label><textarea class="inp" rows="3" data-k="desc">${U.esc(b.desc || '')}</textarea></div>
-      <div class="fld"><label>Colour</label><div class="swatches">${BOARD_COLORS.map((c) => `<button class="sw ${c === color ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
-      <div class="modal-foot"><button class="btn danger ghost" data-a="del">Delete project</button><button class="btn ghost" data-a="exp">Export backup</button><span class="spacer"></span><button class="btn ghost" data-a="cancel">Cancel</button><button class="btn primary" data-a="ok">Save</button></div>`);
+      <div class="fld"><label>${L("Scope / description")}</label><textarea class="inp" rows="3" data-k="desc">${U.esc(b.desc || '')}</textarea></div>
+      <div class="fld"><label>${L("Colour")}</label><div class="swatches">${BOARD_COLORS.map((c) => `<button class="sw ${c === color ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
+      <div class="modal-foot"><button class="btn danger ghost" data-a="del">${L("Delete project")}</button><button class="btn ghost" data-a="exp">${L("Export backup")}</button><span class="spacer"></span><button class="btn ghost" data-a="cancel">${L("Cancel")}</button><button class="btn primary" data-a="ok">${L("Save")}</button></div>`);
     const el = m.el;
     el.querySelectorAll('[data-c]').forEach((x) => { x.onclick = () => { color = x.dataset.c; el.querySelectorAll('[data-c]').forEach((y) => y.classList.toggle('on', y === x)); }; });
     el.querySelector('[data-a=cancel]').onclick = m.close;
@@ -267,7 +282,7 @@ const App = (() => {
       const p = { color };
       el.querySelectorAll('[data-k]').forEach((i) => { p[i.dataset.k] = i.value.trim(); });
       p.rag = p.rag || null;
-      if (!p.name) p.name = 'Untitled project';
+      if (!p.name) p.name = L('Untitled project');
       Store.update('boards', id, p, { label: 'Project settings' });
       m.close();
       boardHeader();
@@ -277,23 +292,23 @@ const App = (() => {
   function deleteBoard(id) {
     const b = Store.board(id);
     const n = Store.itemsOf(id).length;
-    confirmModal(`Delete “${b.name}”?`, `This removes the project and its ${n} cards from this browser. Export a backup first if you might need it.`, 'Delete project', () => {
+    confirmModal(L('Delete “{name}”?', { name: b.name }), L('This removes the project and its {n} cards from this browser. Export a backup first if you might need it.', { n }), L('Delete project'), () => {
       Store.remove('boards', id);
       if (Canvas.boardId === id) showHome(); else renderHome();
-      toast('Project deleted', { actions: [{ label: 'Undo', fn: () => { undo(); renderHome(); } }], timeout: 8000 });
+      toast(L('Project deleted'), { actions: [{ label: L('Undo'), fn: () => { undo(); renderHome(); } }], timeout: 8000 });
     });
   }
 
   function duplicateBoard(id) {
     const b = Store.board(id);
-    const nb = Store.create('boards', { ...U.clone(b), id: U.uid(), name: b.name + ' (copy)', pinned: false, created: Date.now(), updated: Date.now() }, { history: false });
+    const nb = Store.create('boards', { ...U.clone(b), id: U.uid(), name: b.name + ' (' + L('copy') + ')', pinned: false, created: Date.now(), updated: Date.now() }, { history: false });
     const map = {};
     Store.batch(() => {
       for (const it of Store.itemsOf(id)) { const n = { ...U.clone(it), id: U.uid(), boardId: nb.id }; map[it.id] = n.id; Store.create('items', n); }
       for (const e of Store.edgesOf(id)) Store.create('edges', { ...U.clone(e), id: U.uid(), boardId: nb.id, from: map[e.from], to: map[e.to] });
     });
     renderHome();
-    toast('Project duplicated');
+    toast(L('Project duplicated'));
   }
 
   /* ---------- dock ---------- */
@@ -301,9 +316,9 @@ const App = (() => {
     const dock = U.$('#dock');
     dock.innerHTML = DOCK_ORDER.map((t) => {
       const T = TYPES[t];
-      return `<button class="dock-btn" data-type="${t}" style="--tc:${T.color}" title="${U.esc(T.label)}: ${U.esc(T.desc)}${T.key ? ` (${T.key.toUpperCase()})` : ''}" draggable="true"><span class="di">${T.icon}</span><span class="dl">${U.esc(T.label.split(' ')[0])}</span></button>`;
-    }).join('') + '<div class="dock-sep"></div><button class="dock-btn" data-up="1" title="Upload photos & files (or drag them onto the canvas, or paste with Ctrl+V)"><span class="di">' + U.icon('upload') + '</span><span class="dl">Upload</span></button>' +
-      '<button class="dock-btn" data-folder="1" title="Add a whole folder (with subfolders) as a zone"><span class="di">' + U.icon('folder') + '</span><span class="dl">Folder</span></button>';
+      return `<button class="dock-btn" data-type="${t}" style="--tc:${T.color}" title="${U.esc(T.label)}: ${U.esc(T.desc)}${T.key ? ` (${T.key.toUpperCase()})` : ''}" draggable="true"><span class="di">${T.icon}</span><span class="dl">${U.esc(DOCK_SHORT[t] ? L(DOCK_SHORT[t]) : T.label)}</span></button>`;
+    }).join('') + '<div class="dock-sep"></div><button class="dock-btn" data-up="1" title="' + L("Upload photos & files (or drag them onto the canvas, or paste with Ctrl+V)") + '"><span class="di">' + U.icon('upload') + '</span><span class="dl">' + L("Upload") + '</span></button>' +
+      '<button class="dock-btn" data-folder="1" title="' + L("Add a whole folder (with subfolders) as a zone") + '"><span class="di">' + U.icon('folder') + '</span><span class="dl">' + L("Folder") + '</span></button>';
     dock.querySelectorAll('[data-type]').forEach((b) => {
       b.onclick = () => { if (view !== 'canvas') setView('canvas'); Canvas.addItem(b.dataset.type); };
       b.ondragstart = (e) => { e.dataTransfer.setData('text/x-pfr-type', b.dataset.type); e.dataTransfer.effectAllowed = 'copy'; };
@@ -335,16 +350,18 @@ const App = (() => {
     U.$('#menuBtn').onclick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       menu(r.right - 240, r.bottom + 6, [
-        { label: 'Export everything (backup)', fn: () => exportData(null) },
-        ...(screen === 'board' ? [{ label: 'Export this project', fn: () => exportData([Canvas.boardId]) }, { label: 'Project settings…', fn: () => boardSettings(Canvas.boardId) }] : []),
-        { label: 'Import backup…', fn: importBackup },
+        { label: L('Export everything (backup)'), fn: () => exportData(null) },
+        ...(screen === 'board' ? [{ label: L('Export this project'), fn: () => exportData([Canvas.boardId]) }, { label: L('Project settings…'), fn: () => boardSettings(Canvas.boardId) }] : []),
+        { label: L('Import backup…'), fn: importBackup },
         { sep: true },
-        { label: `Snap cards to grid: ${Store.meta.snap ? 'on' : 'off'}`, fn: () => Store.setMeta({ snap: !Store.meta.snap }) },
-        { label: `Minimap: ${Store.meta.minimap !== false ? 'on' : 'off'}`, fn: () => { Store.setMeta({ minimap: Store.meta.minimap === false }); document.body.classList.toggle('no-mini', Store.meta.minimap === false); Canvas.redrawMini(); } },
-        { label: 'Enable desktop notifications', fn: () => askNotify(true) },
-        { label: 'Storage used…', fn: storageInfo },
+        { label: L(Store.meta.snap ? 'Snap cards to grid: on' : 'Snap cards to grid: off'), fn: () => Store.setMeta({ snap: !Store.meta.snap }) },
+        { label: L(Store.meta.minimap !== false ? 'Minimap: on' : 'Minimap: off'), fn: () => { Store.setMeta({ minimap: Store.meta.minimap === false }); document.body.classList.toggle('no-mini', Store.meta.minimap === false); Canvas.redrawMini(); } },
+        { label: L('Enable desktop notifications'), fn: () => askNotify(true) },
+        { label: L('Storage used…'), fn: storageInfo },
         { sep: true },
-        { label: 'Keyboard shortcuts & help', key: '?', fn: helpModal },
+        { label: L('Keyboard shortcuts & help'), key: '?', fn: helpModal },
+        { sep: true },
+        { label: LANG === 'tr' ? 'Language: Türkçe → switch to English' : 'Dil: English → Türkçe\'ye geç', fn: () => L.setLang(LANG === 'tr' ? 'en' : 'tr') },
       ]);
     };
     document.body.classList.toggle('no-mini', Store.meta.minimap === false);
@@ -361,7 +378,7 @@ const App = (() => {
   function refreshFilterOwners() {
     const s = U.$('#filterMode'); const cur = s.value;
     const owners = Store.owners();
-    s.innerHTML = `<option value="all">Show all</option><option value="open">Hide completed</option><option value="overdue">Overdue only</option><option value="week">Due within 7 days</option><option value="issues">Issues & risks</option>${owners.length ? `<optgroup label="Owner">${owners.map((o) => `<option value="owner:${U.esc(o)}">${U.esc(o)}</option>`).join('')}</optgroup>` : ''}`;
+    s.innerHTML = `<option value="all">${L("Show all")}</option><option value="open">${L("Hide completed")}</option><option value="overdue">${L("Overdue only")}</option><option value="week">${L("Due within 7 days")}</option><option value="issues">${L("Issues & risks")}</option>${owners.length ? `<optgroup label="${U.esc(L('Owner'))}">${owners.map((o) => `<option value="owner:${U.esc(o)}">${U.esc(o)}</option>`).join('')}</optgroup>` : ''}`;
     s.value = [...s.options].some((o) => o.value === cur) ? cur : 'all';
   }
 
@@ -384,8 +401,8 @@ const App = (() => {
   }
 
   /* ---------- undo ---------- */
-  function undo() { const h = Store.undo(); if (h) { toast('Undone' + (h.label ? ': ' + h.label : ''), { timeout: 1500 }); afterHistory(); } }
-  function redo() { const h = Store.redo(); if (h) { toast('Redone' + (h.label ? ': ' + h.label : ''), { timeout: 1500 }); afterHistory(); } }
+  function undo() { const h = Store.undo(); if (h) { toast(L('Undone') + (h.label ? ': ' + L.maybe(h.label) : ''), { timeout: 1500 }); afterHistory(); } }
+  function redo() { const h = Store.redo(); if (h) { toast(L('Redone') + (h.label ? ': ' + L.maybe(h.label) : ''), { timeout: 1500 }); afterHistory(); } }
   function afterHistory() {
     if (screen === 'board' && !Store.board(Canvas.boardId)) return showHome();
     if (screen === 'board') {
@@ -417,7 +434,7 @@ const App = (() => {
     setTimeout(() => document.addEventListener('pointerdown', function h(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('pointerdown', h, true); } }, true));
     return m;
   }
-  function typeMenu(x, y, cb, title = 'Add', extra = []) {
+  function typeMenu(x, y, cb, title = L('Add'), extra = []) {
     return menu(x, y, [
       ...DOCK_ORDER.map((t) => ({ html: `<span class="mi" style="--tc:${TYPES[t].color}">${TYPES[t].icon}</span> ${U.esc(TYPES[t].label)}`, key: TYPES[t].key ? TYPES[t].key.toUpperCase() : '', fn: () => cb(t) })),
       ...extra,
@@ -435,7 +452,7 @@ const App = (() => {
     return { el: ov.querySelector('.modal'), close };
   }
   function confirmModal(title, text, okLabel, fn) {
-    const m = modal(`<h2>${U.esc(title)}</h2><p>${U.esc(text)}</p><div class="modal-foot"><span class="spacer"></span><button class="btn ghost" data-a="c">Cancel</button><button class="btn danger" data-a="ok">${U.esc(okLabel)}</button></div>`);
+    const m = modal(`<h2>${U.esc(title)}</h2><p>${U.esc(text)}</p><div class="modal-foot"><span class="spacer"></span><button class="btn ghost" data-a="c">${L("Cancel")}</button><button class="btn danger" data-a="ok">${U.esc(okLabel)}</button></div>`);
     m.el.querySelector('[data-a=c]').onclick = m.close;
     m.el.querySelector('[data-a=ok]').onclick = () => { m.close(); fn(); };
     m.el.querySelector('[data-a=ok]').focus();
@@ -443,7 +460,7 @@ const App = (() => {
 
   function askYesNo(title, text, okLabel) {
     return new Promise((res) => {
-      const m = modal(`<h2>${U.esc(title)}</h2><p>${U.esc(text)}</p><div class="modal-foot"><span class="spacer"></span><button class="btn ghost" data-a="c">Cancel</button><button class="btn primary" data-a="ok">${U.esc(okLabel)}</button></div>`);
+      const m = modal(`<h2>${U.esc(title)}</h2><p>${U.esc(text)}</p><div class="modal-foot"><span class="spacer"></span><button class="btn ghost" data-a="c">${L("Cancel")}</button><button class="btn primary" data-a="ok">${U.esc(okLabel)}</button></div>`);
       const done = (v) => { m.close(); res(v); };
       m.el.querySelector('[data-a=c]').onclick = () => done(false);
       m.el.querySelector('[data-a=ok]').onclick = () => done(true);
@@ -453,29 +470,29 @@ const App = (() => {
   }
 
   function helpModal() {
-    const k = (a, b) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`;
-    const m = modal(`<h2>How it works</h2>
+    const k = (a, b) => `<tr><td><kbd>${U.esc(L.maybe(a))}</kbd></td><td>${U.esc(L.maybe(b))}</td></tr>`;
+    const m = modal(`<h2>${L("How it works")}</h2>
       <div class="grid2 help">
         <div>
-          <h3>Canvas</h3>
+          <h3>${L("Canvas")}</h3>
           <table>${k('Drag background', 'Pan around')}${k('Wheel / pinch', 'Zoom')}${k('Shift + drag', 'Select an area')}${k('Double-click', 'New note at that spot')}${k('Right-click', 'Add / card menu')}${k('Drag the dot on a card', 'Link cards (drop on empty space to create a linked card)')}${k('Drop files', 'Photos → image cards, others → file cards')}${k('Ctrl + V', 'Paste screenshot, text or copied cards')}</table>
-          <h3>Tips</h3>
-          <ul class="small"><li>Click a status pill on a card to advance it.</li><li>Moving a <b>Zone</b> moves everything inside it.</li><li>Use <b>Report</b> for a printable weekly status (PDF).</li><li>Everything saves automatically, in this browser. Use <b>Menu → Export</b> for backups or to move to another PC.</li></ul>
+          <h3>${L("Tips")}</h3>
+          <ul class="small"><li>${U.esc(L('Click a status pill on a card to advance it.'))}</li><li>${U.esc(L('Moving a Zone moves everything inside it.'))}</li><li>${U.esc(L('Use Report for a printable weekly status (PDF).'))}</li><li>${U.esc(L('Everything saves automatically, in this browser. Use Menu → Export for backups or to move to another PC.'))}</li></ul>
         </div>
         <div>
-          <h3>Keys</h3>
-          <table>${DOCK_ORDER.filter((t) => TYPES[t].key).map((t) => k(TYPES[t].key.toUpperCase(), 'New ' + TYPES[t].label)).join('')}
+          <h3>${L("Keys")}</h3>
+          <table>${DOCK_ORDER.filter((t) => TYPES[t].key).map((t) => k(TYPES[t].key.toUpperCase(), L('New {type}', { type: TYPES[t].label }))).join('')}
           ${k('Ctrl K', 'Search everything')}${k('Ctrl Z / Ctrl Shift Z', 'Undo / redo')}${k('Ctrl D', 'Duplicate')}${k('Ctrl C / V', 'Copy / paste cards')}${k('Del', 'Delete selection')}${k('F', 'Fit to screen')}${k('Arrows', 'Nudge (Shift = more)')}${k('1 2 3 4', 'Canvas / Actions / Timeline / Dashboard')}${k('Space + drag', 'Pan')}${k('Esc', 'Clear selection')}</table>
         </div>
       </div>
-      <div class="modal-foot"><span class="spacer"></span><button class="btn primary" data-a="ok">Got it</button></div>`, 'wide');
+      <div class="modal-foot"><span class="spacer"></span><button class="btn primary" data-a="ok">${L("Got it")}</button></div>`, 'wide');
     m.el.querySelector('[data-a=ok]').onclick = m.close;
   }
 
   async function lightbox(fileId, title) {
     const url = await Files.url(fileId); if (!url) return;
     const meta = await Files.meta(fileId);
-    const ov = U.el(`<div class="lightbox"><img src="${url}" alt=""><div class="lb-bar"><b>${U.esc(title || (meta && meta.name) || '')}</b><span class="muted">${meta ? U.esc(meta.name) + ' · ' + U.fmtBytes(meta.size) : ''}</span><span class="spacer"></span><button class="btn sm" data-a="dl">Download</button><button class="btn sm" data-a="new">Open in new tab</button><button class="btn sm" data-a="x">Close</button></div></div>`);
+    const ov = U.el(`<div class="lightbox"><img src="${url}" alt=""><div class="lb-bar"><b>${U.esc(title || (meta && meta.name) || '')}</b><span class="muted">${meta ? U.esc(meta.name) + ' · ' + U.fmtBytes(meta.size) : ''}</span><span class="spacer"></span><button class="btn sm" data-a="dl">${L("Download")}</button><button class="btn sm" data-a="new">${L("Open in new tab")}</button><button class="btn sm" data-a="x">${L("Close")}</button></div></div>`);
     document.body.appendChild(ov);
     const close = () => { ov.remove(); document.removeEventListener('keydown', k, true); };
     const k = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -561,9 +578,9 @@ const App = (() => {
       }
       groups.forEach(sortGroup);
       if (failed.length) {
-        toast(`The browser would not open “${failed.join('”, “')}” from a drag. Use Add folder instead.`, {
+        toast(L('The browser would not open “{name}” from a drag. Use Add folder instead.', { name: failed.join('”, “') }), {
           tone: 'bad', timeout: 12000,
-          actions: [{ label: 'Add folder…', fn: () => pickFolder() }],
+          actions: [{ label: L('Add folder…'), fn: () => pickFolder() }],
         });
       }
       const out = [...(loose.files.length ? [loose] : []), ...groups];
@@ -596,8 +613,8 @@ const App = (() => {
     const groups = [...byTop.values()];
     groups.forEach(sortGroup);
     const total = groups.reduce((n, g) => n + g.files.length, 0);
-    if (!total) return toast('That folder is empty');
-    if (total > 150 && !(await askYesNo(`Add ${total} files?`, 'That is a lot of cards for one board. Each file is stored in the browser.', `Add ${total} files`))) return;
+    if (!total) return toast(L('That folder is empty'));
+    if (total > 150 && !(await askYesNo(L('Add {n} files?', { n: total }), L('That is a lot of cards for one board. Each file is stored in the browser.'), L('Add {n} files', { n: total })))) return;
     return addGroups(groups, at);
   }
 
@@ -606,11 +623,11 @@ const App = (() => {
     const pending = readDrop(dt);
     const groups = await pending;
     const total = groups.reduce((n, g) => n + g.files.length, 0);
-    if (!total) return groups.failed ? undefined : toast(groups.length ? 'That folder is empty' : 'Nothing to add', { tone: groups.length ? '' : 'bad' });
+    if (!total) return groups.failed ? undefined : toast(L(groups.length ? 'That folder is empty' : 'Nothing to add'), { tone: groups.length ? '' : 'bad' });
     const target = targetId && Store.item(targetId);
     if (target && (target.type === 'image' || target.type === 'file') && total === 1 && !groups.some((g) => g.name)) return setFileOn(target.id, groups[0].files[0].file);
     if (total > 150) {
-      const ok = await askYesNo(`Add ${total} files?`, 'That is a lot of cards for one board. Each file is stored in the browser.', `Add ${total} files`);
+      const ok = await askYesNo(L('Add {n} files?', { n: total }), L('That is a lot of cards for one board. Each file is stored in the browser.'), L('Add {n} files', { n: total }));
       if (!ok) return;
     }
     return addGroups(groups, at);
@@ -621,7 +638,7 @@ const App = (() => {
   async function addGroups(groups, at) {
     if (!Canvas.boardId) return;
     const total = groups.reduce((n, g) => n + g.files.length, 0);
-    const closeToast = total > 5 ? toast(`Adding ${total} files…`, { timeout: 0 }) : null;
+    const closeToast = total > 5 ? toast(L('Adding {n} files…', { n: total }), { timeout: 0 }) : null;
     let x = (at || Canvas.viewCenter()).x, y = (at || Canvas.viewCenter()).y;
     const created = [];
     try {
@@ -635,7 +652,7 @@ const App = (() => {
       Canvas.setSelection(created);
       const n = created.filter((id) => Store.item(id) && Store.item(id).type !== 'frame').length;
       const folders = groups.filter((g) => g.name).length;
-      toast(`Added ${n} file${n === 1 ? '' : 's'}${folders ? ` from ${folders} folder${folders > 1 ? 's' : ''}` : ''}`);
+      toast(folders ? L(folders > 1 ? 'Added {n} files from {f} folders' : 'Added {n} files from 1 folder', { n, f: folders }) : L(n === 1 ? 'Added 1 file' : 'Added {n} files', { n }));
     }
   }
 
@@ -652,7 +669,7 @@ const App = (() => {
     for (let i = 0; i < n; i++) {
       const { file, path } = g.files[i];
       if (i && i % cols === 0) { rowY += rowH + GAP; rowH = 0; }
-      if (file.size > 200 * 1024 * 1024) { toast(`${file.name} is larger than 200 MB, skipped`, { tone: 'bad' }); continue; }
+      if (file.size > 200 * 1024 * 1024) { toast(L('{name} is larger than 200 MB, skipped', { name: file.name }), { tone: 'bad' }); continue; }
       const rec = await Files.add(file);
       const img = Files.isImage(file);
       let w = 240, h = 104;
@@ -678,7 +695,7 @@ const App = (() => {
       await new Promise(requestAnimationFrame);
       let bottom = rowY + rowH;
       for (const id of ids) { const r = Canvas.rectOf(Store.item(id)); bottom = Math.max(bottom, r.y + r.h); }
-      const frame = newItem(Canvas.boardId, 'frame', { id: frameId, x: Math.round(base.x), y: Math.round(base.y), w: Math.round(width), h: Math.round(bottom - base.y + PAD), title: g.name, body: `${ids.length} file${ids.length === 1 ? '' : 's'}`, color: 'slate', z: 0 });
+      const frame = newItem(Canvas.boardId, 'frame', { id: frameId, x: Math.round(base.x), y: Math.round(base.y), w: Math.round(width), h: Math.round(bottom - base.y + PAD), title: g.name, body: L(ids.length === 1 ? '1 file' : '{n} files', { n: ids.length }), color: 'slate', z: 0 });
       Store.create('items', frame, { label: 'Folder' });
       ids.push(frame.id);
     }
@@ -709,7 +726,7 @@ const App = (() => {
     for (const f of files) ids.push((await Files.add(f)).id);
     const it = Store.item(itemId);
     Store.update('items', itemId, { attachments: [...(it.attachments || []), ...ids] }, { label: 'Attach' });
-    toast(`Attached ${ids.length} file${ids.length > 1 ? 's' : ''}`);
+    toast(L(ids.length > 1 ? 'Attached {n} files' : 'Attached 1 file', { n: ids.length }));
   }
   async function attachTo(itemId) { const fs = await filePicker(true); if (fs.length) attachFiles(itemId, fs); }
 
@@ -718,7 +735,7 @@ const App = (() => {
     document.addEventListener('copy', (e) => {
       if (screen !== 'board' || view !== 'canvas' || isTyping()) return;
       const token = Canvas.copy();
-      if (token) { e.clipboardData.setData('text/plain', token); e.preventDefault(); toast(`Copied ${Canvas.selected().length} card(s)`, { timeout: 1200 }); }
+      if (token) { e.clipboardData.setData('text/plain', token); e.preventDefault(); toast(L('Copied {n} card(s)', { n: Canvas.selected().length }), { timeout: 1200 }); }
     });
     document.addEventListener('cut', (e) => {
       if (screen !== 'board' || view !== 'canvas' || isTyping()) return;
@@ -744,7 +761,7 @@ const App = (() => {
         if (view !== 'canvas') setView('canvas');
         const lines = text.trim().split(/\r?\n/);
         const isUrl = /^https?:\/\/\S+$/.test(text.trim());
-        Canvas.addItem('note', null, { title: isUrl ? 'Link' : '', body: text.trim().slice(0, 20000), w: lines.length > 8 || text.length > 300 ? 320 : 240 }, { noFocus: true });
+        Canvas.addItem('note', null, { title: isUrl ? L('Link') : '', body: text.trim().slice(0, 20000), w: lines.length > 8 || text.length > 300 ? 320 : 240 }, { noFocus: true });
       }
     });
   }
@@ -794,32 +811,32 @@ const App = (() => {
   /* ---------- command palette ---------- */
   function palette() {
     if (document.querySelector('.palette-ov')) return;
-    const ov = U.el(`<div class="palette-ov"><div class="palette"><input class="inp big" placeholder="Search cards, projects, owners, part numbers… or type a command"><div class="pal-list"></div><div class="pal-foot small muted">↑↓ to move · Enter to open · Esc to close</div></div></div>`);
+    const ov = U.el(`<div class="palette-ov"><div class="palette"><input class="inp big" placeholder="${L("Search cards, projects, owners, part numbers… or type a command")}"><div class="pal-list"></div><div class="pal-foot small muted">${U.esc(L('↑↓ to move · Enter to open · Esc to close'))}</div></div></div>`);
     document.body.appendChild(ov);
     const inp = ov.querySelector('input'), list = ov.querySelector('.pal-list');
     let results = [], idx = 0;
     const close = () => ov.remove();
     const cmds = () => [
-      ...(screen === 'board' ? DOCK_ORDER.map((t) => ({ k: 'cmd', label: `New ${TYPES[t].label}`, icon: t, fn: () => { setView('canvas'); Canvas.addItem(t); } })) : []),
-      { k: 'cmd', label: 'New project', icon: 'plus', fn: () => newProjectModal() },
+      ...(screen === 'board' ? DOCK_ORDER.map((t) => ({ k: 'cmd', label: L('New {type}', { type: TYPES[t].label }), icon: t, fn: () => { setView('canvas'); Canvas.addItem(t); } })) : []),
+      { k: 'cmd', label: L('New project'), icon: 'plus', fn: () => newProjectModal() },
       ...(screen === 'board' ? [
-        { k: 'cmd', label: 'Go to Canvas', icon: 'grid', fn: () => setView('canvas') },
-        { k: 'cmd', label: 'Go to Actions', icon: 'list', fn: () => setView('actions') },
-        { k: 'cmd', label: 'Go to Timeline', icon: 'timeline', fn: () => setView('timeline') },
-        { k: 'cmd', label: 'Go to Dashboard', icon: 'dashboard', fn: () => setView('dashboard') },
-        { k: 'cmd', label: 'Status report (print / PDF)', icon: 'print', fn: () => Report.open() },
-        { k: 'cmd', label: 'Upload files', icon: 'upload', fn: () => { setView('canvas'); pickFiles(); } },
-        { k: 'cmd', label: 'Add folder', icon: 'folder', fn: () => pickFolder() },
-        { k: 'cmd', label: 'Fit canvas to screen', icon: 'fit', fn: () => { setView('canvas'); Canvas.fit(); } },
+        { k: 'cmd', label: L('Go to Canvas'), icon: 'grid', fn: () => setView('canvas') },
+        { k: 'cmd', label: L('Go to Actions'), icon: 'list', fn: () => setView('actions') },
+        { k: 'cmd', label: L('Go to Timeline'), icon: 'timeline', fn: () => setView('timeline') },
+        { k: 'cmd', label: L('Go to Dashboard'), icon: 'dashboard', fn: () => setView('dashboard') },
+        { k: 'cmd', label: L('Status report (print / PDF)'), icon: 'print', fn: () => Report.open() },
+        { k: 'cmd', label: L('Upload files'), icon: 'upload', fn: () => { setView('canvas'); pickFiles(); } },
+        { k: 'cmd', label: L('Add folder'), icon: 'folder', fn: () => pickFolder() },
+        { k: 'cmd', label: L('Fit canvas to screen'), icon: 'fit', fn: () => { setView('canvas'); Canvas.fit(); } },
       ] : []),
-      { k: 'cmd', label: 'All projects (home)', icon: 'home', fn: showHome },
-      { k: 'cmd', label: 'Export backup', icon: 'download', fn: () => exportData(null) },
-      { k: 'cmd', label: 'Import backup', icon: 'upload', fn: importBackup },
-      { k: 'cmd', label: 'Toggle light / dark theme', icon: 'moon', fn: toggleTheme },
-      { k: 'cmd', label: 'Keyboard shortcuts', icon: 'help', fn: helpModal },
+      { k: 'cmd', label: L('All projects (home)'), icon: 'home', fn: showHome },
+      { k: 'cmd', label: L('Export backup'), icon: 'download', fn: () => exportData(null) },
+      { k: 'cmd', label: L('Import backup'), icon: 'upload', fn: importBackup },
+      { k: 'cmd', label: L('Toggle light / dark theme'), icon: 'moon', fn: toggleTheme },
+      { k: 'cmd', label: L('Keyboard shortcuts'), icon: 'help', fn: helpModal },
     ];
     const search = () => {
-      const q = inp.value.trim().toLowerCase();
+      const q = U.fold(inp.value.trim());
       const words = q.split(/\s+/).filter(Boolean);
       const hit = (s) => words.every((w) => s.includes(w));
       results = [];
@@ -828,10 +845,10 @@ const App = (() => {
         results.push(...recent.map((it) => ({ k: 'item', it })));
         results.push(...cmds().slice(0, 8));
       } else {
-        results.push(...cmds().filter((c) => hit(c.label.toLowerCase())).slice(0, 5));
-        results.push(...[...Store.data.boards.values()].filter((b) => hit([b.name, b.customer, b.partNo].join(' ').toLowerCase())).map((b) => ({ k: 'board', b })));
+        results.push(...cmds().filter((c) => hit(U.fold(c.label))).slice(0, 5));
+        results.push(...[...Store.data.boards.values()].filter((b) => hit(U.fold([b.name, b.customer, b.partNo].join(' ')))).map((b) => ({ k: 'board', b })));
         const items = Store.allItems().filter((it) => hit(Rules.searchText(it))).sort((a, b) => {
-          const at = (a.title || '').toLowerCase().includes(q) ? 0 : 1, bt = (b.title || '').toLowerCase().includes(q) ? 0 : 1;
+          const at = U.fold(a.title).includes(q) ? 0 : 1, bt = U.fold(b.title).includes(q) ? 0 : 1;
           return at - bt || (b.updated || 0) - (a.updated || 0);
         }).slice(0, 40);
         results.push(...items.map((it) => ({ k: 'item', it })));
@@ -841,11 +858,11 @@ const App = (() => {
     };
     const draw = () => {
       list.innerHTML = results.map((r, i) => {
-        if (r.k === 'cmd') return `<div class="pal-row ${i === idx ? 'on' : ''}" data-i="${i}"><span class="pi">${U.icon(r.icon)}</span><span class="grow">${U.esc(r.label)}</span><span class="muted small">command</span></div>`;
-        if (r.k === 'board') return `<div class="pal-row ${i === idx ? 'on' : ''}" data-i="${i}"><span class="pi"><span class="sq" style="background:${U.esc(r.b.color)}"></span></span><span class="grow"><b>${U.esc(r.b.name)}</b></span><span class="muted small">project</span></div>`;
+        if (r.k === 'cmd') return `<div class="pal-row ${i === idx ? 'on' : ''}" data-i="${i}"><span class="pi">${U.icon(r.icon)}</span><span class="grow">${U.esc(r.label)}</span><span class="muted small">${L("command")}</span></div>`;
+        if (r.k === 'board') return `<div class="pal-row ${i === idx ? 'on' : ''}" data-i="${i}"><span class="pi"><span class="sq" style="background:${U.esc(r.b.color)}"></span></span><span class="grow"><b>${U.esc(r.b.name)}</b></span><span class="muted small">${L("project")}</span></div>`;
         const it = r.it;
         return `<div class="pal-row ${i === idx ? 'on' : ''} ${Rules.isOverdue(it) ? 'overdue' : ''}" data-i="${i}"><span class="pi" style="color:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<span class="muted small"> · ${U.esc((Store.board(it.boardId) || {}).name || '')}</span></span>${it.owner ? U.avatar(it.owner, 'xs') : ''}${Rules.isActionable(it) ? Cards.pill(Rules.statusOf(it), false) : `<span class="muted small">${U.esc(TYPES[it.type].label)}</span>`}</div>`;
-      }).join('') || '<div class="empty">No matches</div>';
+      }).join('') || '<div class="empty">' + L("No matches") + '</div>';
       const on = list.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
       list.querySelectorAll('[data-i]').forEach((n) => { n.onclick = () => { idx = Number(n.dataset.i); go(); }; });
     };
@@ -870,10 +887,10 @@ const App = (() => {
 
   /* ---------- reminders & notifications ---------- */
   function askNotify(explicit) {
-    if (!('Notification' in window)) { if (explicit) toast('This browser does not support notifications'); return; }
-    if (Notification.permission === 'granted') { if (explicit) toast('Notifications are on'); return; }
-    if (Notification.permission === 'denied') { if (explicit) toast('Notifications are blocked in the browser settings for this site', { tone: 'bad' }); return; }
-    Notification.requestPermission().then((p) => { if (p === 'granted') toast('Desktop notifications enabled'); });
+    if (!('Notification' in window)) { if (explicit) toast(L('This browser does not support notifications')); return; }
+    if (Notification.permission === 'granted') { if (explicit) toast(L('Notifications are on')); return; }
+    if (Notification.permission === 'denied') { if (explicit) toast(L('Notifications are blocked in the browser settings for this site'), { tone: 'bad' }); return; }
+    Notification.requestPermission().then((p) => { if (p === 'granted') toast(L('Desktop notifications enabled')); });
   }
 
   function checkReminders() {
@@ -883,20 +900,20 @@ const App = (() => {
       if (new Date(it.remindAt) > now || it.notifiedFor === it.remindAt) continue;
       Store.update('items', it.id, { notifiedFor: it.remindAt }, { history: false, touch: false });
       const board = Store.board(it.boardId);
-      const title = it.title || 'Reminder';
-      toast(`<b>Reminder: ${U.esc(title)}</b><div class="small">${U.esc(board ? board.name : '')}${it.body ? ' · ' + U.esc(U.plain(it.body, 80)) : ''}</div>`, {
+      const title = it.title || L('Reminder');
+      toast(`<b>${U.esc(L('Reminder: {t}', { t: title }))}</b><div class="small">${U.esc(board ? board.name : '')}${it.body ? ' · ' + U.esc(U.plain(it.body, 80)) : ''}</div>`, {
         html: true, timeout: 0, tone: 'rem',
         actions: [
-          { label: 'Open', fn: () => focusItem(it.id) },
-          { label: 'Snooze 15 min', fn: () => snooze(it.id, 15) },
-          { label: 'Snooze 1 h', fn: () => snooze(it.id, 60) },
-          { label: 'Done', primary: true, fn: () => { const cur = Store.item(it.id); if (cur) Store.update('items', it.id, Rules.donePatch(cur, true)); } },
+          { label: L('Open|verb'), fn: () => focusItem(it.id) },
+          { label: L('Snooze 15 min'), fn: () => snooze(it.id, 15) },
+          { label: L('Snooze 1 h'), fn: () => snooze(it.id, 60) },
+          { label: L('Done'), primary: true, fn: () => { const cur = Store.item(it.id); if (cur) Store.update('items', it.id, Rules.donePatch(cur, true)); } },
         ],
       });
       beep();
       if ('Notification' in window && Notification.permission === 'granted') {
         try {
-          const n = new Notification('Reminder: ' + title, { body: (board ? board.name + ': ' : '') + U.plain(it.body, 120), tag: it.id, requireInteraction: true });
+          const n = new Notification(L('Reminder: {t}', { t: title }), { body: (board ? board.name + ': ' : '') + U.plain(it.body, 120), tag: it.id, requireInteraction: true });
           n.onclick = () => { window.focus(); focusItem(it.id); n.close(); };
         } catch (_) { /* some platforms need a service worker */ }
       }
@@ -906,7 +923,7 @@ const App = (() => {
   function snooze(id, min) {
     const d = new Date(); d.setMinutes(d.getMinutes() + min);
     Store.update('items', id, { remindAt: U.dtLocal(d), notifiedFor: null, done: false }, { label: 'Snooze' });
-    toast(`Snoozed until ${U.fmtTime(d)}`, { timeout: 1800 });
+    toast(L('Snoozed until {t}', { t: U.fmtTime(d) }), { timeout: 1800 });
   }
   function beep() {
     try {
@@ -938,11 +955,11 @@ const App = (() => {
     const r = e.currentTarget.getBoundingClientRect();
     const upcoming = Store.allItems().filter((it) => it.type === 'reminder' && !it.done && it.remindAt && new Date(it.remindAt) > new Date()).sort((a, b) => a.remindAt.localeCompare(b.remindAt)).slice(0, 5);
     menu(r.right - 340, r.bottom + 6, [
-      ...(list.length ? list.slice(0, 14).map((it) => ({ html: `<span class="mi" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<div class="small muted">${U.esc((Store.board(it.boardId) || {}).name || '')}${it.owner ? ' · ' + U.esc(it.owner) : ''}</div></span><span class="due ${Rules.dueTone(it)}">${U.esc(it.type === 'reminder' ? U.fmtDT(it.remindAt) : U.rel(Rules.due(it)))}</span>`, fn: () => focusItem(it.id) })) : [{ html: '<span class="muted">Nothing overdue or due today.</span>' }]),
+      ...(list.length ? list.slice(0, 14).map((it) => ({ html: `<span class="mi" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<div class="small muted">${U.esc((Store.board(it.boardId) || {}).name || '')}${it.owner ? ' · ' + U.esc(it.owner) : ''}</div></span><span class="due ${Rules.dueTone(it)}">${U.esc(it.type === 'reminder' ? U.fmtDT(it.remindAt) : U.rel(Rules.due(it)))}</span>`, fn: () => focusItem(it.id) })) : [{ html: '<span class="muted">' + L("Nothing overdue or due today.") + '</span>' }]),
       ...(upcoming.length ? [{ sep: true }, ...upcoming.map((it) => ({ html: `<span class="mi">${TYPES.reminder.icon}</span><span class="grow">${U.esc(titleOf(it))}</span><span class="small muted">${U.esc(U.fmtDT(it.remindAt))}</span>`, fn: () => focusItem(it.id) }))] : []),
       { sep: true },
-      { label: 'Open the full actions list', fn: () => { if (screen !== 'board') { const b = [...Store.data.boards.values()][0]; if (b) openBoard(b.id); } Store.setMeta({ actions: { ...(Store.meta.actions || {}), scope: 'all', status: 'overdue' } }); ActionsView.init(); setView('actions'); } },
-    ], 'Needs attention').classList.add('bell-menu');
+      { label: L('Open the full actions list'), fn: () => { if (screen !== 'board') { const b = [...Store.data.boards.values()][0]; if (b) openBoard(b.id); } Store.setMeta({ actions: { ...(Store.meta.actions || {}), scope: 'all', status: 'overdue' } }); ActionsView.init(); setView('actions'); } },
+    ], L('Needs attention')).classList.add('bell-menu');
   }
 
   /* ---------- backup ---------- */
@@ -953,7 +970,7 @@ const App = (() => {
     const edges = [...Store.data.edges.values()].filter((e) => ids.has(e.boardId));
     const fileIds = new Set();
     for (const it of items) { if (it.fileId) fileIds.add(it.fileId); for (const a of it.attachments || []) fileIds.add(a); }
-    const done = toast('Preparing backup…', { timeout: 0 });
+    const done = toast(L('Preparing backup…'), { timeout: 0 });
     const files = [];
     for (const id of fileIds) {
       const r = await Files.get(id);
@@ -964,16 +981,16 @@ const App = (() => {
     const name = boards.length === 1 ? boards[0].name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') : 'all-projects';
     U.download(`pfr-${name}-${U.todayStr()}.json`, JSON.stringify(payload), 'application/json');
     Store.setMeta({ lastBackup: Date.now() });
-    toast(`Backup saved (${boards.length} project${boards.length > 1 ? 's' : ''}, ${files.length} files)`);
+    toast(L('Backup saved ({p} projects, {f} files)', { p: boards.length, f: files.length }));
   }
 
   async function importBackup() {
     const [f] = await filePicker(false, '.json,application/json');
     if (!f) return;
     let data;
-    try { data = JSON.parse(await f.text()); } catch (e) { return toast('That file is not a valid backup', { tone: 'bad' }); }
-    if (!data || data.app !== 'pfr' || !Array.isArray(data.boards)) return toast('That file is not a P-FR backup', { tone: 'bad' });
-    const close = toast('Importing…', { timeout: 0 });
+    try { data = JSON.parse(await f.text()); } catch (e) { return toast(L('That file is not a valid backup'), { tone: 'bad' }); }
+    if (!data || data.app !== 'pfr' || !Array.isArray(data.boards)) return toast(L('That file is not a P-FR backup'), { tone: 'bad' });
+    const close = toast(L('Importing…'), { timeout: 0 });
     // Fresh ids so an import never overwrites existing work
     const fmap = {}, bmap = {}, imap = {};
     for (const fl of data.files || []) {
@@ -1001,19 +1018,19 @@ const App = (() => {
     }
     close();
     refreshOwners();
-    toast(`Imported ${data.boards.length} project(s)`);
+    toast(L('Imported {n} project(s)', { n: data.boards.length }));
     if (data.boards.length === 1) openBoard(bmap[data.boards[0].id], 'canvas'); else showHome();
   }
 
   async function storageInfo() {
-    let txt = 'Unknown';
+    let txt = U.esc(L('Unknown'));
     if (navigator.storage && navigator.storage.estimate) {
       const e = await navigator.storage.estimate();
       const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : false;
-      txt = `${U.fmtBytes(e.usage)} used of ~${U.fmtBytes(e.quota)} available.<br>${persisted ? 'Storage is <b>persistent</b>: the browser will not clear it automatically.' : 'Storage is not marked persistent; the browser may clear it under disk pressure. Export backups regularly.'}`;
+      txt = `${U.esc(L('{used} used of about {total} available.', { used: U.fmtBytes(e.usage), total: U.fmtBytes(e.quota) }))}<br>${U.esc(L(persisted ? 'Storage is persistent: the browser will not clear it automatically.' : 'Storage is not marked persistent; the browser may clear it under disk pressure. Export backups regularly.'))}`;
     }
     const lb = Store.meta.lastBackup;
-    const m = modal(`<h2>Storage</h2><p>${txt}</p><p>Last backup: <b>${lb ? U.esc(new Date(lb).toLocaleString()) : 'never'}</b></p><p class="muted small">All data (projects, cards, photos, files) is stored in this browser's IndexedDB on this computer. To move to another PC or share with a colleague, export a backup and import it there.</p><div class="modal-foot"><span class="spacer"></span><button class="btn" data-a="exp">Export backup now</button><button class="btn primary" data-a="ok">OK</button></div>`);
+    const m = modal(`<h2>${L("Storage")}</h2><p>${txt}</p><p>${L("Last backup:")} <b>${U.esc(lb ? new Date(lb).toLocaleString(LOCALE) : L('never'))}</b></p><p class="muted small">${L("All data (projects, cards, photos, files) is stored in this browser's IndexedDB on this computer. To move to another PC or share with a colleague, export a backup and import it there.")}</p><div class="modal-foot"><span class="spacer"></span><button class="btn" data-a="exp">${L("Export backup now")}</button><button class="btn primary" data-a="ok">${L("OK")}</button></div>`);
     m.el.querySelector('[data-a=ok]').onclick = m.close;
     m.el.querySelector('[data-a=exp]').onclick = () => { m.close(); exportData(null); };
   }

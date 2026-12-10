@@ -32,7 +32,7 @@ const DB = (() => {
 
   const onErr = (e) => {
     console.error(e);
-    if (typeof toast === 'function') toast('Could not save: ' + (e && e.message || e) + '. Storage may be full.', { tone: 'bad', timeout: 8000 });
+    if (typeof toast === 'function') toast(L('Could not save: {err}. Storage may be full.', { err: (e && e.message) || e }), { tone: 'bad', timeout: 8000 });
   };
 
   return {
@@ -77,7 +77,7 @@ const Files = (() => {
   }
   async function open(id) {
     const u = await url(id); const m = await meta(id);
-    if (!u) return toast('File not found', { tone: 'bad' });
+    if (!u) return toast(L('File not found'), { tone: 'bad' });
     if (m && /^(image|video|audio)\/|pdf|text\//.test(m.type)) window.open(u, '_blank');
     else U.download(m ? m.name : 'file', (await get(id)).blob);
   }

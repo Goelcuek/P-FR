@@ -6,13 +6,13 @@ const Cards = (() => {
 
   function pill(status, act = true) {
     if (!status) return '';
-    return `<span class="pill ${tone(status)}" ${act ? 'data-act="cycle" title="Click to change status"' : ''}>${esc(status)}</span>`;
+    return `<span class="pill ${tone(status)}" ${act ? 'data-act="cycle" title="' + esc(L('Click to change status')) + '"' : ''}>${esc(L(status))}</span>`;
   }
 
   function dueChip(it, label) {
     const d = Rules.due(it); if (!d) return '';
     const t = Rules.dueTone(it);
-    return `<span class="chip due ${t}" title="${esc(U.fmtDate(d, true))}">${label ? esc(label) + ' ' : ''}${esc(U.fmtDate(d))}<span class="rel">· ${esc(Rules.isDone(it) ? 'done' : U.rel(d))}</span></span>`;
+    return `<span class="chip due ${t}" title="${esc(U.fmtDate(d, true))}">${label ? esc(label) + ' ' : ''}${esc(U.fmtDate(d))}<span class="rel">· ${esc(Rules.isDone(it) ? L('done') : U.rel(d))}</span></span>`;
   }
 
   function meta(it) {
@@ -20,7 +20,7 @@ const Cards = (() => {
     if (it.owner) bits.push(`<span class="chip owner">${U.avatar(it.owner, 'xs')}${esc(it.owner)}</span>`);
     if (!['milestone', 'reminder', 'part'].includes(it.type)) { const dc = dueChip(it); if (dc) bits.push(dc); }
     for (const t of (it.tags || []).slice(0, 4)) bits.push(`<span class="chip tag">#${esc(t)}</span>`);
-    if ((it.attachments || []).length) bits.push(`<span class="chip">${it.attachments.length} attached</span>`);
+    if ((it.attachments || []).length) bits.push(`<span class="chip">${esc(L('{n} attached', { n: it.attachments.length }))}</span>`);
     return bits.length ? `<div class="c-meta">${bits.join('')}</div>` : '';
   }
 
@@ -37,7 +37,7 @@ const Cards = (() => {
     c.slice(0, max).forEach((x, i) => {
       h += `<li class="${x.done ? 'done' : ''}" data-act="check" data-i="${i}"><span class="box">${x.done ? U.icon('check') : ''}</span><span>${esc(x.text)}</span></li>`;
     });
-    if (c.length > max) h += `<li class="more">+ ${c.length - max} more</li>`;
+    if (c.length > max) h += `<li class="more">${esc(L('+ {n} more', { n: c.length - max }))}</li>`;
     return h + '</ul>';
   }
 
@@ -63,7 +63,7 @@ const Cards = (() => {
   const STEPS8D = STATUS.issue;
   function stepper(status) {
     const idx = STEPS8D.indexOf(status);
-    return `<div class="stepper" title="${esc(status)}">${STEPS8D.map((s, i) => `<span class="${i <= idx ? 'on' : ''}" title="${esc(s)}"></span>`).join('')}</div>`;
+    return `<div class="stepper" title="${esc(L(status))}">${STEPS8D.map((s, i) => `<span class="${i <= idx ? 'on' : ''}" title="${esc(L(s))}"></span>`).join('')}</div>`;
   }
 
   function body(it, n = 160) {
@@ -73,24 +73,24 @@ const Cards = (() => {
   function html(it) {
     const T = TYPES[it.type];
     const done = Rules.isDone(it);
-    const titleHtml = it.title ? esc(it.title) : `<span class="muted">${it.type === 'note' ? '' : 'Untitled ' + esc(T.label)}</span>`;
+    const titleHtml = it.title ? esc(it.title) : `<span class="muted">${it.type === 'note' ? '' : esc(L('Untitled {type}', { type: T.label }))}</span>`;
     let statusHtml = '';
     if (STATUS[it.type]) statusHtml = pill(it.status);
-    else if (it.type === 'reminder') statusHtml = `<span class="pill ${it.done ? 'ok' : Rules.isOverdue(it) ? 'bad' : 'neutral'}" data-act="done">${it.done ? 'Done' : Rules.isOverdue(it) ? 'Due now' : 'Scheduled'}</span>`;
+    else if (it.type === 'reminder') statusHtml = `<span class="pill ${it.done ? 'ok' : Rules.isOverdue(it) ? 'bad' : 'neutral'}" data-act="done">${esc(L(it.done ? 'Done' : Rules.isOverdue(it) ? 'Due now' : 'Scheduled'))}</span>`;
 
     if (it.type === 'frame') {
-      return `<div class="f-label"><span>${it.title ? esc(it.title) : 'Zone'}</span></div>${it.body ? `<div class="f-note">${esc(U.plain(it.body, 200))}</div>` : ''}`;
+      return `<div class="f-label"><span>${it.title ? esc(it.title) : esc(L('Zone'))}</span></div>${it.body ? `<div class="f-note">${esc(U.plain(it.body, 200))}</div>` : ''}`;
     }
 
     if (it.type === 'image') {
-      return `<div class="img-wrap" data-act="lightbox">${it.fileId ? `<img data-file="${esc(it.fileId)}" alt="" draggable="false">` : '<div class="img-empty" data-act="pickfile">Click to add a photo</div>'}</div>
+      return `<div class="img-wrap" data-act="lightbox">${it.fileId ? `<img data-file="${esc(it.fileId)}" alt="" draggable="false">` : `<div class="img-empty" data-act="pickfile">${esc(L('Click to add a photo'))}</div>`}</div>
         ${it.title || it.body ? `<div class="img-cap">${it.title ? `<b>${esc(it.title)}</b> ` : ''}${esc(U.plain(it.body, 120))}</div>` : ''}`;
     }
 
     let h = `<div class="c-head"><span class="c-ico">${T.icon}</span><span class="c-type">${esc(T.label)}</span>${statusHtml}</div>`;
 
     if (it.type === 'note') {
-      h = `<div class="c-head"><span class="c-type">${it.title ? esc(it.title) : ''}</span></div><div class="c-note md">${U.md(it.body) || '<span class="muted">Double-click to write…</span>'}</div>`;
+      h = `<div class="c-head"><span class="c-type">${it.title ? esc(it.title) : ''}</span></div><div class="c-note md">${U.md(it.body) || `<span class="muted">${esc(L('Double-click to write…'))}</span>`}</div>`;
       return h + meta(it);
     }
 
@@ -102,35 +102,35 @@ const Cards = (() => {
         break;
       case 'milestone': {
         const d = it.due;
-        h += `<div class="ms-date ${Rules.dueTone(it)}"><span class="dia">${U.icon('milestone')}</span><b>${d ? esc(U.fmtDate(d, true)) : 'No date'}</b><span class="rel">${d ? esc(done ? 'done' : U.rel(d)) : ''}</span></div>`;
-        if (it.gate) h += `<div class="c-sub">${esc(it.gate)}</div>`;
+        h += `<div class="ms-date ${Rules.dueTone(it)}"><span class="dia">${U.icon('milestone')}</span><b>${d ? esc(U.fmtDate(d, true)) : esc(L('No date'))}</b><span class="rel">${d ? esc(done ? L('done') : U.rel(d)) : ''}</span></div>`;
+        if (it.gate) h += `<div class="c-sub">${esc(L(it.gate))}</div>`;
         h += checklist(it, 6) + body(it, 100);
         break;
       }
       case 'task': {
         const pr = it.priority || 'Medium';
-        h += `<div class="c-sub"><span class="prio p-${pr.toLowerCase()}">${esc(pr)} priority</span>${it.start ? ` <span class="muted">from ${esc(U.fmtDate(it.start))}</span>` : ''}</div>`;
+        h += `<div class="c-sub"><span class="prio p-${pr.toLowerCase()}">${esc(L('{p} priority', { p: L(pr) }))}</span>${it.start ? ` <span class="muted">${esc(L('from {d}', { d: U.fmtDate(it.start) }))}</span>` : ''}</div>`;
         h += body(it, 120) + checklist(it, 5);
         break;
       }
       case 'reminder':
-        h += `<div class="rem-time ${Rules.isOverdue(it) ? 'bad' : ''}">${it.remindAt ? esc(U.fmtDT(it.remindAt)) : 'No time set'}${it.repeat && it.repeat !== 'none' ? ` <span class="chip">repeats ${esc(it.repeat)}</span>` : ''}</div>` + body(it, 100);
-        if (!it.done) h += `<button class="btn xs" data-act="done">Mark done</button>`;
+        h += `<div class="rem-time ${Rules.isOverdue(it) ? 'bad' : ''}">${it.remindAt ? esc(U.fmtDT(it.remindAt)) : esc(L('No time set'))}${it.repeat && it.repeat !== 'none' ? ` <span class="chip">${esc(L('repeats {r}', { r: L(it.repeat) }))}</span>` : ''}</div>` + body(it, 100);
+        if (!it.done) h += `<button class="btn xs" data-act="done">${esc(L('Mark done'))}</button>`;
         break;
       case 'issue': {
-        h += `<div class="c-sub"><span class="sev s-${(it.severity || '').toLowerCase()}">${esc(it.severity || '')}</span>${stepper(it.status)}</div>`;
-        const facts = [it.partNo && `P/N <b>${esc(it.partNo)}</b>`, it.line && `@ ${esc(it.line)}`, it.qty && `Qty ${esc(it.qty)}`].filter(Boolean);
+        h += `<div class="c-sub"><span class="sev s-${(it.severity || '').toLowerCase()}">${esc(L(it.severity || ''))}</span>${stepper(it.status)}</div>`;
+        const facts = [it.partNo && `P/N <b>${esc(it.partNo)}</b>`, it.line && `@ ${esc(it.line)}`, it.qty && `${esc(L('Qty'))} ${esc(it.qty)}`].filter(Boolean);
         if (facts.length) h += `<div class="c-facts">${facts.join(' · ')}</div>`;
         h += body(it, 110);
-        if (it.rootCause) h += `<div class="c-kv"><span>Root cause</span>${esc(U.plain(it.rootCause, 90))}</div>`;
-        else if ((it.whys || []).some(Boolean)) h += `<div class="c-kv"><span>Why ×${it.whys.filter(Boolean).length}</span>${esc(U.plain(it.whys.filter(Boolean).pop(), 90))}</div>`;
+        if (it.rootCause) h += `<div class="c-kv"><span>${esc(L('Root cause'))}</span>${esc(U.plain(it.rootCause, 90))}</div>`;
+        else if ((it.whys || []).some(Boolean)) h += `<div class="c-kv"><span>${esc(L('Why'))} ×${it.whys.filter(Boolean).length}</span>${esc(U.plain(it.whys.filter(Boolean).pop(), 90))}</div>`;
         break;
       }
       case 'risk': {
         const r = Rules.rpn(it);
-        h += `<div class="rpn-row"><div class="rpn ${Rules.rpnTone(r)}"><b>${r}</b><span>RPN</span></div><div class="sod"><span>S <b>${it.sev}</b></span><span>O <b>${it.occ}</b></span><span>D <b>${it.det}</b></span></div></div>`;
+        h += `<div class="rpn-row"><div class="rpn ${Rules.rpnTone(r)}"><b>${r}</b><span>${esc(L('RPN'))}</span></div><div class="sod"><span>${esc(L('S'))} <b>${it.sev}</b></span><span>${esc(L('O'))} <b>${it.occ}</b></span><span>${esc(L('D'))} <b>${it.det}</b></span></div></div>`;
         h += body(it, 100);
-        if (it.mitigation) h += `<div class="c-kv"><span>Mitigation</span>${esc(U.plain(it.mitigation, 90))}</div>`;
+        if (it.mitigation) h += `<div class="c-kv"><span>${esc(L('Mitigation'))}</span>${esc(U.plain(it.mitigation, 90))}</div>`;
         break;
       }
       case 'kpi': {
@@ -142,29 +142,29 @@ const Cards = (() => {
           if (d) { const good = (d > 0) === (it.better !== 'lower'); trend = `<span class="trend ${good ? 'ok' : 'bad'}">${d > 0 ? '▲' : '▼'} ${U.fmtNum(Math.abs(d))}</span>`; }
         }
         h += `<div class="kpi-row"><div class="kpi-val ${t}">${U.fmtNum(it.value)}<small>${esc(it.unit || '')}</small></div>${trend}</div>`;
-        h += `<div class="kpi-tgt">Target ${it.better === 'lower' ? '≤' : '≥'} <b>${U.fmtNum(it.target)}</b> ${esc(it.unit || '')}${(it.history || []).length ? ` · ${it.history.length} readings` : ''}</div>`;
-        h += spark(it.history, it.target, it.better) || '<div class="muted small">Record values to see the trend</div>';
+        h += `<div class="kpi-tgt">${esc(L('Target'))} ${it.better === 'lower' ? '≤' : '≥'} <b>${U.fmtNum(it.target)}</b> ${esc(it.unit || '')}${(it.history || []).length ? ` · ${esc(L('{n} readings', { n: it.history.length }))}` : ''}</div>`;
+        h += spark(it.history, it.target, it.better) || `<div class="muted small">${esc(L('Record values to see the trend'))}</div>`;
         break;
       }
       case 'checklist':
-        h += checklist(it, 12) || '<div class="muted small">Add items in the side panel</div>';
+        h += checklist(it, 12) || `<div class="muted small">${esc(L('Add items in the side panel'))}</div>`;
         break;
       case 'log': {
         const ent = (it.entries || []).slice(-4).reverse();
-        h += ent.length ? `<ul class="c-log">${ent.map((e) => `<li><span class="t">${esc(U.fmtDT(e.t))}</span>${e.who ? `<b>${esc(e.who)}:</b> ` : ''}${esc(U.plain(e.text, 120))}</li>`).join('')}</ul>` : '<div class="muted small">No entries yet</div>';
-        if ((it.entries || []).length > 4) h += `<div class="muted small">+ ${it.entries.length - 4} older entries</div>`;
+        h += ent.length ? `<ul class="c-log">${ent.map((e) => `<li><span class="t">${esc(U.fmtDT(e.t))}</span>${e.who ? `<b>${esc(e.who)}:</b> ` : ''}${esc(U.plain(e.text, 120))}</li>`).join('')}</ul>` : `<div class="muted small">${esc(L('No entries yet'))}</div>`;
+        if ((it.entries || []).length > 4) h += `<div class="muted small">${esc(L('+ {n} older entries', { n: it.entries.length - 4 }))}</div>`;
         break;
       }
       case 'part': {
-        const facts = [it.partNo && `P/N <b>${esc(it.partNo)}</b>`, it.qty && `Qty ${esc(it.qty)}`, it.supplier && esc(it.supplier), it.po && `PO ${esc(it.po)}`].filter(Boolean);
+        const facts = [it.partNo && `P/N <b>${esc(it.partNo)}</b>`, it.qty && `${esc(L('Qty'))} ${esc(it.qty)}`, it.supplier && esc(it.supplier), it.po && `${esc(L('PO'))} ${esc(it.po)}`].filter(Boolean);
         if (facts.length) h += `<div class="c-facts">${facts.join(' · ')}</div>`;
-        h += `<div class="c-sub">${dueChip(it, 'ETA')}</div>` + body(it, 90);
+        h += `<div class="c-sub">${dueChip(it, L('ETA'))}</div>` + body(it, 90);
         break;
       }
       case 'file':
         h += it.fileId
-          ? `<div class="file-box" data-act="openfile"><span class="ext" data-fileicon="${esc(it.fileId)}">FILE</span><span class="file-name" data-filemeta="${esc(it.fileId)}">…</span></div>`
-          : '<div class="img-empty" data-act="pickfile">Click to attach a file</div>';
+          ? `<div class="file-box" data-act="openfile"><span class="ext" data-fileicon="${esc(it.fileId)}">${esc(L('FILE'))}</span><span class="file-name" data-filemeta="${esc(it.fileId)}">…</span></div>`
+          : `<div class="img-empty" data-act="pickfile">${esc(L('Click to attach a file'))}</div>`;
         h += body(it, 100);
         break;
     }

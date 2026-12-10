@@ -61,7 +61,7 @@ const Inspector = (() => {
   }
   function headHtml(it) {
     const T = TYPES[it.type];
-    return `<span class="ico" style="--tc:${T.color}">${T.icon}</span><span>${esc(T.label)}</span>${Rules.isOverdue(it) ? '<span class="pill bad">Overdue</span>' : ''}`;
+    return `<span class="ico" style="--tc:${T.color}">${T.icon}</span><span>${esc(T.label)}</span>${Rules.isOverdue(it) ? '<span class="pill bad">' + L("Overdue") + '</span>' : ''}`;
   }
 
   /* Keep focus & caret when the panel re-renders */
@@ -103,7 +103,7 @@ const Inspector = (() => {
     return d;
   }
 
-  function quick(btns) { return `<div class="quick">${btns.map(([l, v]) => `<button type="button" class="btn xs ghost" data-q="${esc(v)}">${esc(l)}</button>`).join('')}</div>`; }
+  function quick(btns) { return `<div class="quick">${btns.map(([l, v]) => `<button type="button" class="btn xs ghost" data-q="${esc(v)}">${esc(L(l))}</button>`).join('')}</div>`; }
 
   function field(it, k) {
     const F = FIELDS[k];
@@ -112,37 +112,37 @@ const Inspector = (() => {
     switch (F.t) {
       case 'text': {
         const big = k === 'title';
-        const d = wrapField(label, `<input type="text" class="inp${big ? ' big' : ''}" data-fk="${k}" value="${esc(v || '')}" placeholder="${big ? 'Give it a clear name…' : ''}">`);
+        const d = wrapField(label, `<input type="text" class="inp${big ? ' big' : ''}" data-fk="${k}" value="${esc(v || '')}" placeholder="${big ? esc(L('Give it a clear name…')) : ''}">`);
         d.querySelector('input').oninput = (e) => upd({ [k]: e.target.value }, k);
         return d;
       }
       case 'textarea': {
         const ph = { body: it.type === 'note' ? 'Write anything. Supports **bold**, *italic*, - lists, # headings' : 'Details…', containment: 'Sort, quarantine, 100% inspection, customer notified…', rootCause: 'Verified root cause (occurrence & non-detection)', action: 'Permanent fix, owner, verification of effectiveness', mitigation: 'Controls that reduce occurrence or improve detection' }[k] || '';
-        const d = wrapField(label, `<textarea class="inp" data-fk="${k}" rows="3" placeholder="${esc(ph)}">${esc(v || '')}</textarea>`);
+        const d = wrapField(label, `<textarea class="inp" data-fk="${k}" rows="3" placeholder="${esc(L(ph))}">${esc(v || '')}</textarea>`);
         const t = d.querySelector('textarea');
         t.oninput = () => { autoGrow(t); upd({ [k]: t.value }, k); };
         return d;
       }
       case 'owner': {
-        const d = wrapField(label, `<div class="row">${U.avatar(v || '', '') || '<span class="avatar empty">?</span>'}<input type="text" class="inp" list="ownersList" data-fk="${k}" value="${esc(v || '')}" placeholder="Who is responsible?"></div>`);
+        const d = wrapField(label, `<div class="row">${U.avatar(v || '', '') || '<span class="avatar empty">?</span>'}<input type="text" class="inp" list="ownersList" data-fk="${k}" value="${esc(v || '')}" placeholder="${L("Who is responsible?")}"></div>`);
         d.querySelector('input').oninput = (e) => upd({ [k]: e.target.value }, k);
         d.querySelector('input').onchange = () => { App.refreshOwners(); render(); };
         return d;
       }
       case 'status': {
         const opts = STATUS[it.type];
-        const d = wrapField(label, `<div class="seg wrap">${opts.map((o) => `<button type="button" class="segb ${tone(o)} ${o === v ? 'on' : ''}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`);
+        const d = wrapField(label, `<div class="seg wrap">${opts.map((o) => `<button type="button" class="segb ${tone(o)} ${o === v ? 'on' : ''}" data-v="${esc(o)}">${esc(L(o))}</button>`).join('')}</div>`);
         d.querySelectorAll('.segb').forEach((b) => { b.onclick = () => updFull({ status: b.dataset.v }, 'Status'); });
         return d;
       }
       case 'seg': {
-        const d = wrapField(label, `<div class="seg">${F.opts.map((o) => `<button type="button" class="segb ${k === 'severity' ? 'sev s-' + o.toLowerCase() : 'prio p-' + o.toLowerCase()} ${o === v ? 'on' : ''}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`);
+        const d = wrapField(label, `<div class="seg">${F.opts.map((o) => `<button type="button" class="segb ${k === 'severity' ? 'sev s-' + o.toLowerCase() : 'prio p-' + o.toLowerCase()} ${o === v ? 'on' : ''}" data-v="${esc(o)}">${esc(L(o))}</button>`).join('')}</div>`);
         d.querySelectorAll('.segb').forEach((b) => { b.onclick = () => updFull({ [k]: b.dataset.v }); });
         return d;
       }
       case 'select': {
         const names = { none: 'Does not repeat', daily: 'Every day', weekdays: 'Every weekday (Mon–Fri)', weekly: 'Every week', monthly: 'Every month' };
-        const d = wrapField(label, `<select class="inp" data-fk="${k}">${F.opts.map((o) => `<option value="${esc(o)}" ${o === (v || '') ? 'selected' : ''}>${esc(names[o] || o || '–')}</option>`).join('')}</select>`);
+        const d = wrapField(label, `<select class="inp" data-fk="${k}">${F.opts.map((o) => `<option value="${esc(o)}" ${o === (v || '') ? 'selected' : ''}>${esc(o ? L(names[o] || o) : '–')}</option>`).join('')}</select>`);
         d.querySelector('select').onchange = (e) => updFull({ [k]: e.target.value });
         return d;
       }
@@ -178,7 +178,7 @@ const Inspector = (() => {
         return d;
       }
       case 'bool': {
-        const d = wrapField(label, `<label class="switch"><input type="checkbox" ${v ? 'checked' : ''}><span></span> ${v ? 'Completed' : 'Not done'}</label>`);
+        const d = wrapField(label, `<label class="switch"><input type="checkbox" ${v ? 'checked' : ''}><span></span> ${esc(L(v ? 'Completed' : 'Not done'))}</label>`);
         d.querySelector('input').onchange = (e) => updFull(Rules.donePatch(it, e.target.checked));
         return d;
       }
@@ -189,13 +189,13 @@ const Inspector = (() => {
         return d;
       }
       case 'tags': {
-        const d = wrapField(label, `<input type="text" class="inp" data-fk="tags" value="${esc((v || []).join(', '))}" placeholder="line-3, tooling, customer-x">`);
+        const d = wrapField(label, `<input type="text" class="inp" data-fk="tags" value="${esc((v || []).join(', '))}" placeholder="${L("line-3, tooling, customer-x")}">`);
         const i = d.querySelector('input');
         i.oninput = () => upd({ tags: i.value.split(',').map((t) => t.trim().replace(/^#/, '')).filter(Boolean) }, 'tags');
         return d;
       }
       case 'swatch': {
-        const d = wrapField(label, `<div class="swatches">${Object.entries(SWATCHES).map(([n, c]) => `<button type="button" class="sw ${it.color === n ? 'on' : ''}" data-c="${n}" style="background:${c}" title="${n}"></button>`).join('')}</div>`);
+        const d = wrapField(label, `<div class="swatches">${Object.entries(SWATCHES).map(([n, c]) => `<button type="button" class="sw ${it.color === n ? 'on' : ''}" data-c="${n}" style="background:${c}" title="${esc(L(n))}"></button>`).join('')}</div>`);
         d.querySelectorAll('.sw').forEach((b) => { b.onclick = () => updFull({ color: b.dataset.c }); });
         return d;
       }
@@ -213,10 +213,10 @@ const Inspector = (() => {
   function checklistEl(it, label) {
     const list = it.checklist || [];
     const p = Rules.checkProgress(it);
-    const d = wrapField(`${label}${p.total ? ` · ${p.done}/${p.total}` : ''}`, '<ul class="ed-check"></ul><div class="row"><input type="text" class="inp" data-fk="cl-new" placeholder="Add item and press Enter"><button class="btn sm" type="button">Add</button></div>');
+    const d = wrapField(`${label}${p.total ? ` · ${p.done}/${p.total}` : ''}`, '<ul class="ed-check"></ul><div class="row"><input type="text" class="inp" data-fk="cl-new" placeholder="' + L("Add item and press Enter") + '"><button class="btn sm" type="button">' + L("Add") + '</button></div>');
     const ul = d.querySelector('ul');
     list.forEach((c, i) => {
-      const li = U.el(`<li class="${c.done ? 'done' : ''}" draggable="true"><span class="grip"></span><input type="checkbox" ${c.done ? 'checked' : ''}><input type="text" class="inp flat" data-fk="cl-${c.id}" value="${esc(c.text)}"><button class="x" title="Remove">×</button></li>`);
+      const li = U.el(`<li class="${c.done ? 'done' : ''}" draggable="true"><span class="grip"></span><input type="checkbox" ${c.done ? 'checked' : ''}><input type="text" class="inp flat" data-fk="cl-${c.id}" value="${esc(c.text)}"><button class="x" title="${L("Remove")}">×</button></li>`);
       li.querySelector('input[type=checkbox]').onchange = (e) => updFull({ checklist: list.map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)) }, 'Check');
       li.querySelector('input[type=text]').oninput = (e) => upd({ checklist: Store.item(it.id).checklist.map((x) => (x.id === c.id ? { ...x, text: e.target.value } : x)) }, 'cl-' + c.id);
       li.querySelector('input[type=text]').onkeydown = (e) => {
@@ -255,7 +255,7 @@ const Inspector = (() => {
   function whysEl(it) {
     const w = [...(it.whys || ['', '', '', '', ''])];
     while (w.length < 5) w.push('');
-    const d = wrapField('5 Whys (ask "why?" until you reach the root cause)', `<div class="whys">${w.map((x, i) => `<div class="why"><span>Why ${i + 1}</span><input type="text" class="inp" data-fk="why${i}" value="${esc(x)}" placeholder="${i === 0 ? 'Why did the problem happen?' : 'Why did that happen?'}"></div>`).join('')}</div>`);
+    const d = wrapField(L('5 Whys (ask "why?" until you reach the root cause)'), `<div class="whys">${w.map((x, i) => `<div class="why"><span>${esc(L('Why {n}', { n: i + 1 }))}</span><input type="text" class="inp" data-fk="why${i}" value="${esc(x)}" placeholder="${esc(L(i === 0 ? 'Why did the problem happen?' : 'Why did that happen?'))}"></div>`).join('')}</div>`);
     d.querySelectorAll('input').forEach((inp, i) => {
       inp.oninput = () => { const arr = [...(Store.item(it.id).whys || w)]; while (arr.length < 5) arr.push(''); arr[i] = inp.value; upd({ whys: arr }, 'why' + i); };
       inp.onkeydown = (e) => { if (e.key === 'Enter') { const n = d.querySelector(`[data-fk="why${i + 1}"]`); if (n) n.focus(); } };
@@ -265,8 +265,8 @@ const Inspector = (() => {
 
   function rpnEl(it, label) {
     const r = Rules.rpn(it);
-    const sel = (k, name, help) => `<div class="rpn-in"><span title="${esc(help)}">${name}</span><select class="inp" data-k="${k}">${Array.from({ length: 10 }, (_, i) => `<option ${Number(it[k]) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></div>`;
-    const d = wrapField(label, `<div class="rpn-ed">${sel('sev', 'Severity', '1 = no effect … 10 = safety / regulatory')}<b>×</b>${sel('occ', 'Occurrence', '1 = very unlikely … 10 = almost certain')}<b>×</b>${sel('det', 'Detection', '1 = certain to detect … 10 = cannot detect')}<b>=</b><div class="rpn ${Rules.rpnTone(r)}"><b>${r}</b><span>RPN</span></div></div><div class="hint">≥ 200 high · 100–199 medium · &lt; 100 low. Severity ≥ 9 needs action regardless.</div>`);
+    const sel = (k, name, help) => `<div class="rpn-in"><span title="${esc(L(help))}">${esc(L(name))}</span><select class="inp" data-k="${k}">${Array.from({ length: 10 }, (_, i) => `<option ${Number(it[k]) === i + 1 ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></div>`;
+    const d = wrapField(label, `<div class="rpn-ed">${sel('sev', 'Severity', '1 = no effect … 10 = safety / regulatory')}<b>×</b>${sel('occ', 'Occurrence', '1 = very unlikely … 10 = almost certain')}<b>×</b>${sel('det', 'Detection', '1 = certain to detect … 10 = cannot detect')}<b>=</b><div class="rpn ${Rules.rpnTone(r)}"><b>${r}</b><span>${esc(L('RPN'))}</span></div></div><div class="hint">${esc(L('≥ 200 high · 100–199 medium · < 100 low. Severity ≥ 9 needs action regardless.'))}</div>`);
     d.querySelectorAll('select').forEach((s) => { s.onchange = () => updFull({ [s.dataset.k]: Number(s.value) }); });
     return d;
   }
@@ -275,17 +275,17 @@ const Inspector = (() => {
     const hist = [...(it.history || [])].sort((a, b) => a.t - b.t);
     const t = Rules.kpiTone(it);
     const d = U.el(`<div class="fld kpi-ed">
-      <label>Current value</label>
+      <label>${L("Current value")}</label>
       <div class="kpi-big ${t}">${U.fmtNum(it.value)} <small>${esc(it.unit || '')}</small></div>
-      <div class="row"><input type="date" class="inp" data-fk="kpi-d" value="${U.todayStr()}"><input type="number" step="any" class="inp" data-fk="kpi-v" placeholder="New reading"><button class="btn sm primary" type="button">Record</button></div>
+      <div class="row"><input type="date" class="inp" data-fk="kpi-d" value="${U.todayStr()}"><input type="number" step="any" class="inp" data-fk="kpi-v" placeholder="${L("New reading")}"><button class="btn sm primary" type="button">${L("Record")}</button></div>
       <div class="grid3">
-        <div><label>Target</label><input type="number" step="any" class="inp" data-fk="kpi-t" value="${it.target ?? ''}"></div>
-        <div><label>Unit</label><input type="text" class="inp" data-fk="kpi-u" value="${esc(it.unit || '')}" placeholder="%, ppm, pcs/h"></div>
-        <div><label>Better when</label><select class="inp" data-fk="kpi-b"><option value="higher" ${it.better !== 'lower' ? 'selected' : ''}>Higher</option><option value="lower" ${it.better === 'lower' ? 'selected' : ''}>Lower</option></select></div>
+        <div><label>${L("Target")}</label><input type="number" step="any" class="inp" data-fk="kpi-t" value="${it.target ?? ''}"></div>
+        <div><label>${L("Unit")}</label><input type="text" class="inp" data-fk="kpi-u" value="${esc(it.unit || '')}" placeholder="${L("%, ppm, pcs/h")}"></div>
+        <div><label>${L("Better when")}</label><select class="inp" data-fk="kpi-b"><option value="higher" ${it.better !== 'lower' ? 'selected' : ''}>${L("Higher")}</option><option value="lower" ${it.better === 'lower' ? 'selected' : ''}>${L("Lower")}</option></select></div>
       </div>
       <div class="kpi-chart">${Cards.spark(hist, it.target, it.better, 300, 70)}</div>
-      <label>Readings</label>
-      <ul class="kpi-hist">${hist.slice().reverse().slice(0, 30).map((h) => `<li><span>${esc(U.fmtDate(U.dstr(new Date(h.t)), true))}</span><b>${U.fmtNum(h.v)} ${esc(it.unit || '')}</b><button class="x" data-t="${h.t}" title="Delete reading">×</button></li>`).join('') || '<li class="muted">No readings yet</li>'}</ul>
+      <label>${L("Readings")}</label>
+      <ul class="kpi-hist">${hist.slice().reverse().slice(0, 30).map((h) => `<li><span>${esc(U.fmtDate(U.dstr(new Date(h.t)), true))}</span><b>${U.fmtNum(h.v)} ${esc(it.unit || '')}</b><button class="x" data-t="${h.t}" title="${L("Delete reading")}">×</button></li>`).join('') || '<li class="muted">' + L("No readings yet") + '</li>'}</ul>
     </div>`);
     const vIn = d.querySelector('[data-fk="kpi-v"]'), dIn = d.querySelector('[data-fk="kpi-d"]');
     const record = () => {
@@ -313,11 +313,11 @@ const Inspector = (() => {
   function logEl(it) {
     const entries = [...(it.entries || [])].sort((a, b) => b.t - a.t);
     const d = U.el(`<div class="fld log-ed">
-      <label>New entry</label>
-      <textarea class="inp" rows="3" data-fk="log-new" placeholder="What happened? (Ctrl+Enter to add)"></textarea>
-      <div class="row"><input type="text" class="inp" list="ownersList" data-fk="log-who" placeholder="Who (optional)" value="${esc(Store.meta.lastWho || '')}"><button class="btn sm primary" type="button">Add entry</button></div>
+      <label>${L("New entry")}</label>
+      <textarea class="inp" rows="3" data-fk="log-new" placeholder="${L("What happened? (Ctrl+Enter to add)")}"></textarea>
+      <div class="row"><input type="text" class="inp" list="ownersList" data-fk="log-who" placeholder="${L("Who (optional)")}" value="${esc(Store.meta.lastWho || '')}"><button class="btn sm primary" type="button">${L("Add entry")}</button></div>
       <label>${entries.length} entries</label>
-      <ul class="log-list">${entries.map((e) => `<li><div class="t">${esc(U.fmtDT(e.t))}${e.who ? ` · <b>${esc(e.who)}</b>` : ''}<button class="x" data-id="${esc(e.id)}" title="Delete">×</button></div><div class="md">${U.md(e.text)}</div></li>`).join('')}</ul>
+      <ul class="log-list">${entries.map((e) => `<li><div class="t">${esc(U.fmtDT(e.t))}${e.who ? ` · <b>${esc(e.who)}</b>` : ''}<button class="x" data-id="${esc(e.id)}" title="${L("Delete")}">×</button></div><div class="md">${U.md(e.text)}</div></li>`).join('')}</ul>
     </div>`);
     const ta = d.querySelector('textarea'), who = d.querySelector('[data-fk="log-who"]');
     const add = () => {
@@ -334,7 +334,7 @@ const Inspector = (() => {
 
   function attachEl(it, label) {
     const ids = it.attachments || [];
-    const d = wrapField(label, `<ul class="att">${ids.map((id) => `<li data-id="${esc(id)}"><img data-file="${esc(id)}" class="att-thumb" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ext',textContent:'FILE'}))"><span class="att-name" data-filemeta="${esc(id)}">…</span><button class="btn xs ghost" data-a="open">Open</button><button class="btn xs ghost" data-a="dl" title="Download">${U.icon('download')}</button><button class="x" data-a="rm" title="Remove">×</button></li>`).join('')}</ul><button class="btn sm" type="button" data-a="add">Attach files</button><span class="hint">or drop files on this panel</span>`);
+    const d = wrapField(label, `<ul class="att">${ids.map((id) => `<li data-id="${esc(id)}"><img data-file="${esc(id)}" class="att-thumb" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ext',textContent:'FILE'}))"><span class="att-name" data-filemeta="${esc(id)}">…</span><button class="btn xs ghost" data-a="open">${L("Open|verb")}</button><button class="btn xs ghost" data-a="dl" title="${L("Download")}">${U.icon('download')}</button><button class="x" data-a="rm" title="${L("Remove")}">×</button></li>`).join('')}</ul><button class="btn sm" type="button" data-a="add">${L("Attach files")}</button><span class="hint">${L("or drop files on this panel")}</span>`);
     d.querySelectorAll('li').forEach((li) => {
       const id = li.dataset.id;
       li.querySelector('[data-a=open]').onclick = () => Files.open(id);
@@ -348,10 +348,10 @@ const Inspector = (() => {
 
   function fileslotEl(it) {
     const isImg = it.type === 'image';
-    const d = wrapField(isImg ? 'Image' : 'File', it.fileId
-      ? `${isImg ? `<img data-file="${esc(it.fileId)}" class="slot-img" alt="">` : `<div class="slot-file"><span class="ext" data-fileicon="${esc(it.fileId)}">FILE</span><span data-filemeta="${esc(it.fileId)}">…</span></div>`}
-         <div class="row"><button class="btn sm" data-a="open">${isImg ? 'View full size' : 'Open'}</button><button class="btn sm" data-a="dl">Download</button><button class="btn sm ghost" data-a="rep">Replace…</button></div>`
-      : `<button class="btn" data-a="rep">Choose ${isImg ? 'an image' : 'a file'}…</button>`);
+    const d = wrapField(L(isImg ? 'Image' : 'File'), it.fileId
+      ? `${isImg ? `<img data-file="${esc(it.fileId)}" class="slot-img" alt="">` : `<div class="slot-file"><span class="ext" data-fileicon="${esc(it.fileId)}">${L("FILE")}</span><span data-filemeta="${esc(it.fileId)}">…</span></div>`}
+         <div class="row"><button class="btn sm" data-a="open">${esc(L(isImg ? 'View full size' : 'Open|verb'))}</button><button class="btn sm" data-a="dl">${L("Download")}</button><button class="btn sm ghost" data-a="rep">${L("Replace…")}</button></div>`
+      : `<button class="btn" data-a="rep">${esc(L(isImg ? 'Choose an image…' : 'Choose a file…'))}</button>`);
     const q = (a) => d.querySelector(`[data-a=${a}]`);
     if (q('open')) q('open').onclick = () => (isImg ? App.lightbox(it.fileId, it.title) : Files.open(it.fileId));
     if (q('dl')) q('dl').onclick = () => Files.download(it.fileId);
@@ -362,14 +362,14 @@ const Inspector = (() => {
   function linksEl(it) {
     const edges = Store.edgesOf(it.boardId).filter((e) => e.from === it.id || e.to === it.id);
     const others = Store.itemsOf(it.boardId).filter((x) => x.id !== it.id && x.type !== 'frame' && !edges.some((e) => e.from === x.id || e.to === x.id));
-    const nm = (x) => `${x.title || 'Untitled ' + TYPES[x.type].label} (${TYPES[x.type].label})`;
-    const d = U.el(`<div class="fld" id="inspLinks"><label>Linked cards (${edges.length})</label>
+    const nm = (x) => `${x.title || L('Untitled {type}', { type: TYPES[x.type].label })} (${TYPES[x.type].label})`;
+    const d = U.el(`<div class="fld" id="inspLinks"><label>${esc(L('Linked cards ({n})', { n: edges.length }))}</label>
       <ul class="links">${edges.map((e) => {
         const out = e.from === it.id; const o = Store.item(out ? e.to : e.from); if (!o) return '';
-        return `<li data-go="${esc(o.id)}"><span class="dir">${out ? '→' : '←'}</span><span class="nm">${esc(nm(o))}</span>${e.label ? `<span class="chip">${esc(e.label)}</span>` : ''}${Rules.isActionable(o) ? Cards.pill(Rules.statusOf(o), false) : ''}<button class="x" data-rm="${esc(e.id)}" title="Unlink">×</button></li>`;
+        return `<li data-go="${esc(o.id)}"><span class="dir">${out ? '→' : '←'}</span><span class="nm">${esc(nm(o))}</span>${e.label ? `<span class="chip">${esc(e.label)}</span>` : ''}${Rules.isActionable(o) ? Cards.pill(Rules.statusOf(o), false) : ''}<button class="x" data-rm="${esc(e.id)}" title="${L("Unlink")}">×</button></li>`;
       }).join('')}</ul>
-      ${others.length ? `<select class="inp sm"><option value="">Link to another card…</option>${others.sort((a, b) => (a.title || '').localeCompare(b.title || '')).map((x) => `<option value="${esc(x.id)}">${esc(nm(x))}</option>`).join('')}</select>` : ''}
-      <div class="hint">Tip: drag the dot on a card's right edge onto another card.</div></div>`);
+      ${others.length ? `<select class="inp sm"><option value="">${L("Link to another card…")}</option>${others.sort((a, b) => (a.title || '').localeCompare(b.title || '')).map((x) => `<option value="${esc(x.id)}">${esc(nm(x))}</option>`).join('')}</select>` : ''}
+      <div class="hint">${L("Tip: drag the dot on a card's right edge onto another card.")}</div></div>`);
     d.querySelectorAll('[data-go]').forEach((li) => { li.onclick = (e) => { if (e.target.closest('.x')) return; App.focusItem(li.dataset.go); }; });
     d.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => Store.remove('edges', b.dataset.rm); });
     const s = d.querySelector('select');
@@ -379,9 +379,9 @@ const Inspector = (() => {
 
   function footEl(it) {
     const d = U.el(`<div class="insp-foot">
-      <div class="muted small">Created ${esc(U.fmtDT(it.created))} · updated ${esc(U.ago(it.updated))}${it.doneAt ? ` · completed ${esc(U.fmtDT(it.doneAt))}` : ''}</div>
-      <div class="row">${Rules.isActionable(it) ? `<button class="btn sm ${Rules.isDone(it) ? '' : 'primary'}" data-a="done">${Rules.isDone(it) ? 'Reopen' : 'Mark done'}</button>` : ''}
-      <button class="btn sm" data-a="dup">Duplicate</button><button class="btn sm" data-a="find">Find on canvas</button><span class="spacer"></span><button class="btn sm danger" data-a="del">Delete</button></div></div>`);
+      <div class="muted small">${esc(L('Created {a} · updated {b}', { a: U.fmtDT(it.created), b: U.ago(it.updated) }))}${it.doneAt ? ` · ${esc(L('completed {d}', { d: U.fmtDT(it.doneAt) }))}` : ''}</div>
+      <div class="row">${Rules.isActionable(it) ? `<button class="btn sm ${Rules.isDone(it) ? '' : 'primary'}" data-a="done">${esc(L(Rules.isDone(it) ? 'Reopen' : 'Mark done'))}</button>` : ''}
+      <button class="btn sm" data-a="dup">${L("Duplicate")}</button><button class="btn sm" data-a="find">${L("Find on canvas")}</button><span class="spacer"></span><button class="btn sm danger" data-a="del">${L("Delete")}</button></div></div>`);
     const q = (a) => d.querySelector(`[data-a=${a}]`);
     if (q('done')) q('done').onclick = () => updFull(Rules.donePatch(it, !Rules.isDone(it)));
     q('dup').onclick = () => { Canvas.setSelection([it.id], { silent: true }); Canvas.duplicateSelected(); };
@@ -392,19 +392,19 @@ const Inspector = (() => {
 
   function renderMulti() {
     const items = multi.map(Store.item).filter(Boolean);
-    U.$('#inspTitle').innerHTML = `<span>${items.length} cards selected</span>`;
+    U.$('#inspTitle').innerHTML = `<span>${esc(L('{n} cards selected', { n: items.length }))}</span>`;
     const counts = {};
     items.forEach((i) => { counts[i.type] = (counts[i.type] || 0) + 1; });
     body.innerHTML = '';
     const d = U.el(`<div>
-      <div class="fld"><label>Selection</label><div class="chips">${Object.entries(counts).map(([t, n]) => `<span class="chip">${n} × ${esc(TYPES[t].label)}</span>`).join('')}</div></div>
-      <div class="fld"><label>Arrange</label><div class="row wrap">
-        <button class="btn sm" data-al="left">Align left</button><button class="btn sm" data-al="top">Align top</button>
-        <button class="btn sm" data-al="row">In a row</button><button class="btn sm" data-al="col">In a column</button><button class="btn sm" data-al="grid">Grid</button></div></div>
-      <div class="fld"><label>Set owner for all</label><div class="row"><input class="inp" list="ownersList" placeholder="Name"><button class="btn sm" data-a="owner">Apply</button></div></div>
-      <div class="fld"><label>Set due date for all</label><div class="row"><input type="date" class="inp" data-fk="mdue"><button class="btn sm" data-a="due">Apply</button></div></div>
-      <div class="fld"><label>Add tag to all</label><div class="row"><input class="inp" data-fk="mtag" placeholder="tag"><button class="btn sm" data-a="tag">Apply</button></div></div>
-      <div class="row wrap"><button class="btn sm primary" data-a="done">Mark all done</button><button class="btn sm" data-a="dup">Duplicate</button><button class="btn sm" data-a="front">Bring to front</button><button class="btn sm danger" data-a="del">Delete all</button></div>
+      <div class="fld"><label>${L("Selection")}</label><div class="chips">${Object.entries(counts).map(([t, n]) => `<span class="chip">${n} × ${esc(TYPES[t].label)}</span>`).join('')}</div></div>
+      <div class="fld"><label>${L("Arrange")}</label><div class="row wrap">
+        <button class="btn sm" data-al="left">${L("Align left")}</button><button class="btn sm" data-al="top">${L("Align top")}</button>
+        <button class="btn sm" data-al="row">${L("In a row")}</button><button class="btn sm" data-al="col">${L("In a column")}</button><button class="btn sm" data-al="grid">${L("Grid")}</button></div></div>
+      <div class="fld"><label>${L("Set owner for all")}</label><div class="row"><input class="inp" list="ownersList" placeholder="${L("Name")}"><button class="btn sm" data-a="owner">${L("Apply")}</button></div></div>
+      <div class="fld"><label>${L("Set due date for all")}</label><div class="row"><input type="date" class="inp" data-fk="mdue"><button class="btn sm" data-a="due">${L("Apply")}</button></div></div>
+      <div class="fld"><label>${L("Add tag to all")}</label><div class="row"><input class="inp" data-fk="mtag" placeholder="${L("tag")}"><button class="btn sm" data-a="tag">${L("Apply")}</button></div></div>
+      <div class="row wrap"><button class="btn sm primary" data-a="done">${L("Mark all done")}</button><button class="btn sm" data-a="dup">${L("Duplicate")}</button><button class="btn sm" data-a="front">${L("Bring to front")}</button><button class="btn sm danger" data-a="del">${L("Delete all")}</button></div>
     </div>`);
     d.querySelectorAll('[data-al]').forEach((b) => { b.onclick = () => Canvas.align(b.dataset.al); });
     const q = (a) => d.querySelector(`[data-a=${a}]`);

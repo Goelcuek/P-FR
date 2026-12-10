@@ -119,7 +119,7 @@ const TEMPLATES = (() => {
           const x = i * 340;
           items.push({ ref: 'f' + i, type: 'frame', title: name, x, y: 0, w: 320, h: 560, color });
           items.push({ ref: 'k' + i, type: 'kpi', title: kpi, x: x + 20, y: 50, w: 280, unit, target, better });
-          items.push({ ref: 'l' + i, type: 'log', title: name + ' log', x: x + 20, y: 270, w: 280 });
+          items.push({ ref: 'l' + i, type: 'log', title: `${name} log`, x: x + 20, y: 270, w: 280 });
         });
         items.push(
           { ref: 'fa', type: 'frame', title: 'Actions from tier meeting', x: 0, y: 600, w: 1680, h: 300, color: 'slate' },
@@ -142,6 +142,10 @@ function instantiateTemplate(boardId, key) {
   Store.batch(() => {
     for (const p of items) {
       const { ref, ...props } = p;
+      // Template text is written in English; fill it in the chosen language
+      for (const k of ['title', 'body', 'mitigation', 'owner']) if (typeof props[k] === 'string' && props[k]) props[k] = L(props[k]);
+      if (props.unit) props.unit = L.maybe(props.unit);
+      if (props.checklist) props.checklist = props.checklist.map((c) => ({ ...c, text: L(c.text) }));
       const it = newItem(boardId, p.type, { ...props, z: p.type === 'frame' ? 0 : z++ });
       refs[ref] = it.id;
       created.push(Store.create('items', it));

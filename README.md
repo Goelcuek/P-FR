@@ -15,6 +15,14 @@ python3 -m http.server 8080   # then open http://localhost:8080
 
 On first launch, pick a template or a blank canvas.
 
+## Language / Dil
+
+The app runs in **English or Turkish**. Switch with the **EN | TR** button in the top bar (the choice is remembered). The first time, it follows the browser's language. Your own text (titles, notes) is never changed; new projects made from a template are filled in the chosen language.
+
+Uygulama **İngilizce ve Türkçe** çalışır. Üst çubuktaki **EN | TR** düğmesiyle dili değiştirin; seçim hatırlanır.
+
+To change a Turkish wording, edit `js/lang-tr.js`: each line is `"English text": "Türkçe karşılığı"`.
+
 ## What you can put on the canvas
 
 | Card | Use it for |
