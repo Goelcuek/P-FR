@@ -235,7 +235,7 @@ const App = (() => {
       m.close();
       openBoard(b.id, 'canvas');
       setTimeout(() => Canvas.fit(), 60);
-      if (tpl === 'blank') setTimeout(() => toast('Tip: double-click anywhere for a note, press <b>T</b> for an action, or drop photos & files right onto the canvas.', { html: true, timeout: 7000 }), 400);
+      if (tpl === 'blank') setTimeout(() => toast('Tip: double-click anywhere for a note, press <b>T</b> for an action, or drop photos, files or folders onto the canvas.', { html: true, timeout: 7000 }), 400);
     };
     el.querySelector('[data-a=ok]').onclick = create;
     el.querySelector('[data-k=name]').onkeydown = (e) => { if (e.key === 'Enter') create(); };
@@ -302,12 +302,14 @@ const App = (() => {
     dock.innerHTML = DOCK_ORDER.map((t) => {
       const T = TYPES[t];
       return `<button class="dock-btn" data-type="${t}" style="--tc:${T.color}" title="${U.esc(T.label)}: ${U.esc(T.desc)}${T.key ? ` (${T.key.toUpperCase()})` : ''}" draggable="true"><span class="di">${T.icon}</span><span class="dl">${U.esc(T.label.split(' ')[0])}</span></button>`;
-    }).join('') + '<div class="dock-sep"></div><button class="dock-btn" data-up="1" title="Upload photos & files (or drag them onto the canvas, or paste with Ctrl+V)"><span class="di">' + U.icon('upload') + '</span><span class="dl">Upload</span></button>';
+    }).join('') + '<div class="dock-sep"></div><button class="dock-btn" data-up="1" title="Upload photos & files (or drag them onto the canvas, or paste with Ctrl+V)"><span class="di">' + U.icon('upload') + '</span><span class="dl">Upload</span></button>' +
+      '<button class="dock-btn" data-folder="1" title="Add a whole folder (with subfolders) as a zone"><span class="di">' + U.icon('folder') + '</span><span class="dl">Folder</span></button>';
     dock.querySelectorAll('[data-type]').forEach((b) => {
       b.onclick = () => { if (view !== 'canvas') setView('canvas'); Canvas.addItem(b.dataset.type); };
       b.ondragstart = (e) => { e.dataTransfer.setData('text/x-pfr-type', b.dataset.type); e.dataTransfer.effectAllowed = 'copy'; };
     });
     dock.querySelector('[data-up]').onclick = () => { if (view !== 'canvas') setView('canvas'); pickFiles(); };
+    dock.querySelector('[data-folder]').onclick = () => pickFolder();
     const wrap = U.$('#canvas');
     wrap.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-pfr-type')) e.preventDefault(); });
     wrap.addEventListener('drop', (e) => {
@@ -512,27 +514,91 @@ const App = (() => {
       }
     }
   }
+  /* Newer API (Chrome/Edge 86+): also works when the app is opened as a local file, where the old
+     entries API refuses to list a folder's contents. */
+  async function walkHandle(dir, prefix, out) {
+    for await (const h of dir.values()) {
+      if (SKIP.test(h.name)) continue;
+      if (h.kind === 'file') out.push({ file: await h.getFile(), path: prefix + h.name });
+      else await walkHandle(h, prefix + h.name + '/', out);
+    }
+  }
+  const dirOf = (f) => (f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '');
+  const cmpName = (x, y) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
+  // Files at the top of the folder first, then each subfolder together
+  const sortGroup = (g) => g.files.sort((a, b) => (dirOf(a) ? 1 : 0) - (dirOf(b) ? 1 : 0) || cmpName(dirOf(a), dirOf(b)) || cmpName(a.path, b.path));
+
   /* Must be called synchronously inside the drop event: the browser invalidates items afterwards.
      Resolves to groups: loose files (name null) and one group per dropped folder. */
   function readDrop(dt) {
-    const entries = [...(dt.items || [])].filter((i) => i.kind === 'file').map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).filter(Boolean);
+    const raw = [...(dt.items || [])].filter((i) => i.kind === 'file').map((i) => {
+      let handle = null, entry = null, file = null;
+      try { handle = i.getAsFileSystemHandle ? i.getAsFileSystemHandle() : null; } catch (e) { /* unsupported */ }
+      try { entry = i.webkitGetAsEntry ? i.webkitGetAsEntry() : null; } catch (e) { /* unsupported */ }
+      try { file = i.getAsFile(); } catch (e) { /* unsupported */ }
+      return { handle, entry, file };
+    });
     const plain = [...(dt.files || [])];
     return (async () => {
-      if (!entries.length) return plain.length ? [{ name: null, files: plain.map((f) => ({ file: f, path: f.name })) }] : [];
+      if (!raw.length) return plain.length ? [{ name: null, files: plain.map((f) => ({ file: f, path: f.name })) }] : [];
       const loose = { name: null, files: [] };
       const groups = [];
-      for (const en of entries) {
-        try {
-          if (en.isFile && !SKIP.test(en.name)) loose.files.push({ file: await fileOf(en), path: en.name });
-          else if (en.isDirectory) { const files = []; await walk(en, '', files); groups.push({ name: en.name, files }); }
-        } catch (err) { console.warn('could not read', en.name, err); toast(`Could not read “${en.name}”`, { tone: 'bad' }); }
+      const failed = [];
+      for (const r of raw) {
+        const h = r.handle ? await Promise.resolve(r.handle).catch(() => null) : null;
+        const isDir = h ? h.kind === 'directory' : !!(r.entry && r.entry.isDirectory);
+        const name = (h && h.name) || (r.entry && r.entry.name) || (r.file && r.file.name) || 'folder';
+        if (!isDir) {
+          if (SKIP.test(name)) continue;
+          const f = r.file || (h && (await h.getFile().catch(() => null)));
+          if (f) loose.files.push({ file: f, path: f.name });
+          continue;
+        }
+        let files = null;
+        if (h) { try { files = []; await walkHandle(h, '', files); } catch (e) { console.warn('folder handle failed', name, e); files = null; } }
+        if (!files && r.entry) { try { files = []; await walk(r.entry, '', files); } catch (e) { console.warn('folder entry failed', name, e); files = null; } }
+        if (files) groups.push({ name, files }); else failed.push(name);
       }
-      // Files at the top of the folder first, then each subfolder together
-      const dirOf = (f) => (f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '');
-      const cmp = (x, y) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
-      for (const g of groups) g.files.sort((a, b) => (dirOf(a) ? 1 : 0) - (dirOf(b) ? 1 : 0) || cmp(dirOf(a), dirOf(b)) || cmp(a.path, b.path));
-      return [...(loose.files.length ? [loose] : []), ...groups];
+      groups.forEach(sortGroup);
+      if (failed.length) {
+        toast(`The browser would not open “${failed.join('”, “')}” from a drag. Use Add folder instead.`, {
+          tone: 'bad', timeout: 12000,
+          actions: [{ label: 'Add folder…', fn: () => pickFolder() }],
+        });
+      }
+      const out = [...(loose.files.length ? [loose] : []), ...groups];
+      out.failed = failed.length;
+      return out;
     })();
+  }
+
+  /* Folder picker: works in every Chromium browser, including from a local file. */
+  function folderPicker() {
+    return new Promise((res) => {
+      const i = document.createElement('input');
+      i.type = 'file'; i.webkitdirectory = true; i.multiple = true;
+      i.onchange = () => res([...i.files]);
+      i.click();
+    });
+  }
+  async function pickFolder(at) {
+    if (view !== 'canvas') setView('canvas');
+    const files = await folderPicker();
+    if (!files.length) return;
+    const byTop = new Map();
+    for (const f of files) {
+      const parts = (f.webkitRelativePath || f.name).split('/');
+      if (parts.some((p) => SKIP.test(p))) continue;
+      const top = parts.length > 1 ? parts[0] : null;
+      if (!byTop.has(top)) byTop.set(top, { name: top, files: [] });
+      byTop.get(top).files.push({ file: f, path: parts.slice(top ? 1 : 0).join('/') });
+    }
+    const groups = [...byTop.values()];
+    groups.forEach(sortGroup);
+    const total = groups.reduce((n, g) => n + g.files.length, 0);
+    if (!total) return toast('That folder is empty');
+    if (total > 150 && !(await askYesNo(`Add ${total} files?`, 'That is a lot of cards for one board. Each file is stored in the browser.', `Add ${total} files`))) return;
+    return addGroups(groups, at);
   }
 
   /* Drop onto the canvas: files become cards, each folder becomes a zone holding its files. */
@@ -540,7 +606,7 @@ const App = (() => {
     const pending = readDrop(dt);
     const groups = await pending;
     const total = groups.reduce((n, g) => n + g.files.length, 0);
-    if (!total) return toast(groups.length ? 'That folder is empty' : 'Nothing to add', { tone: groups.length ? '' : 'bad' });
+    if (!total) return groups.failed ? undefined : toast(groups.length ? 'That folder is empty' : 'Nothing to add', { tone: groups.length ? '' : 'bad' });
     const target = targetId && Store.item(targetId);
     if (target && (target.type === 'image' || target.type === 'file') && total === 1 && !groups.some((g) => g.name)) return setFileOn(target.id, groups[0].files[0].file);
     if (total > 150) {
@@ -743,6 +809,7 @@ const App = (() => {
         { k: 'cmd', label: 'Go to Dashboard', icon: 'dashboard', fn: () => setView('dashboard') },
         { k: 'cmd', label: 'Status report (print / PDF)', icon: 'print', fn: () => Report.open() },
         { k: 'cmd', label: 'Upload files', icon: 'upload', fn: () => { setView('canvas'); pickFiles(); } },
+        { k: 'cmd', label: 'Add folder', icon: 'folder', fn: () => pickFolder() },
         { k: 'cmd', label: 'Fit canvas to screen', icon: 'fit', fn: () => { setView('canvas'); Canvas.fit(); } },
       ] : []),
       { k: 'cmd', label: 'All projects (home)', icon: 'home', fn: showHome },
@@ -953,7 +1020,7 @@ const App = (() => {
 
   return {
     boot, openBoard, showHome, setView, select, focusItem, selectionChanged, menu, typeMenu, hideMenus, lightbox,
-    addFiles, handleDrop, readDrop, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
+    addFiles, handleDrop, readDrop, pickFolder, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
     get spaceDown() { return spaceDown; },
     get tool() { return 'pan'; },
     get view() { return view; },

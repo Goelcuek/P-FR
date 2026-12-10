@@ -26,6 +26,7 @@ const ICONS = {
   moon: '<path d="M13.25 10A5.75 5.75 0 0 1 6 2.75 5.75 5.75 0 1 0 13.25 10z"/>',
   print: '<path d="M4.25 6V1.75h7.5V6"/><path d="M4.25 12H1.75V6h12.5v6h-2.5"/><path d="M4.25 9.25h7.5v5h-7.5z"/>',
   close: '<path d="m3.5 3.5 9 9M12.5 3.5l-9 9"/>',
+  folder: '<path d="M1.5 3.5h4.5l1.5 1.5h7v8h-13z"/>',
   upload: '<path d="M8 11V2.5M4.75 5.75 8 2.5l3.25 3.25M2.5 10.5v3h11v-3"/>',
   download: '<path d="M8 2.5V11M4.75 7.75 8 11l3.25-3.25M2.5 10.5v3h11v-3"/>',
   plus: '<path d="M8 3v10M3 8h10"/>',
