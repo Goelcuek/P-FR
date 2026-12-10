@@ -439,6 +439,17 @@ const App = (() => {
     m.el.querySelector('[data-a=ok]').focus();
   }
 
+  function askYesNo(title, text, okLabel) {
+    return new Promise((res) => {
+      const m = modal(`<h2>${U.esc(title)}</h2><p>${U.esc(text)}</p><div class="modal-foot"><span class="spacer"></span><button class="btn ghost" data-a="c">Cancel</button><button class="btn primary" data-a="ok">${U.esc(okLabel)}</button></div>`);
+      const done = (v) => { m.close(); res(v); };
+      m.el.querySelector('[data-a=c]').onclick = () => done(false);
+      m.el.querySelector('[data-a=ok]').onclick = () => done(true);
+      m.el.closest('.modal-ov').addEventListener('pointerdown', (e) => { if (e.target === e.currentTarget) res(false); });
+      document.addEventListener('keydown', function k(e) { if (e.key === 'Escape') { document.removeEventListener('keydown', k, true); res(false); } }, true);
+    });
+  }
+
   function helpModal() {
     const k = (a, b) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`;
     const m = modal(`<h2>How it works</h2>
@@ -486,33 +497,126 @@ const App = (() => {
     });
   }
 
-  async function addFiles(files, at) {
-    if (!Canvas.boardId || !files.length) return;
-    const base = at || Canvas.viewCenter();
-    const created = [];
-    let i = 0;
-    for (const f of files) {
-      if (f.size > 200 * 1024 * 1024) { toast(`${f.name} is larger than 200 MB, skipped`, { tone: 'bad' }); continue; }
-      const rec = await Files.add(f);
-      const img = Files.isImage(f);
-      let w = 320, h = 240;
-      if (img) {
-        try {
-          const dims = await imageSize(rec.id);
-          const ratio = dims.h / dims.w;
-          w = Math.min(420, Math.max(200, dims.w)); h = Math.round(w * ratio);
-        } catch (_) { /* keep defaults */ }
+  /* ---------- dropped files & folders ---------- */
+  const SKIP = /^(\.|~\$)|^(thumbs\.db|desktop\.ini)$/i;
+  const fileOf = (en) => new Promise((res, rej) => en.file(res, rej));
+  async function walk(dir, prefix, out) {
+    const reader = dir.createReader();
+    for (;;) {
+      const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+      if (!batch.length) break;
+      for (const en of batch) {
+        if (SKIP.test(en.name)) continue;
+        if (en.isFile) out.push({ file: await fileOf(en), path: prefix + en.name });
+        else if (en.isDirectory) await walk(en, prefix + en.name + '/', out);
       }
-      const pos = { x: base.x + (i % 4) * 30 + Math.floor(i / 4) * 340, y: base.y + (i % 4) * 30 };
+    }
+  }
+  /* Must be called synchronously inside the drop event: the browser invalidates items afterwards.
+     Resolves to groups: loose files (name null) and one group per dropped folder. */
+  function readDrop(dt) {
+    const entries = [...(dt.items || [])].filter((i) => i.kind === 'file').map((i) => (i.webkitGetAsEntry ? i.webkitGetAsEntry() : null)).filter(Boolean);
+    const plain = [...(dt.files || [])];
+    return (async () => {
+      if (!entries.length) return plain.length ? [{ name: null, files: plain.map((f) => ({ file: f, path: f.name })) }] : [];
+      const loose = { name: null, files: [] };
+      const groups = [];
+      for (const en of entries) {
+        try {
+          if (en.isFile && !SKIP.test(en.name)) loose.files.push({ file: await fileOf(en), path: en.name });
+          else if (en.isDirectory) { const files = []; await walk(en, '', files); groups.push({ name: en.name, files }); }
+        } catch (err) { console.warn('could not read', en.name, err); toast(`Could not read “${en.name}”`, { tone: 'bad' }); }
+      }
+      // Files at the top of the folder first, then each subfolder together
+      const dirOf = (f) => (f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '');
+      const cmp = (x, y) => x.localeCompare(y, undefined, { numeric: true, sensitivity: 'base' });
+      for (const g of groups) g.files.sort((a, b) => (dirOf(a) ? 1 : 0) - (dirOf(b) ? 1 : 0) || cmp(dirOf(a), dirOf(b)) || cmp(a.path, b.path));
+      return [...(loose.files.length ? [loose] : []), ...groups];
+    })();
+  }
+
+  /* Drop onto the canvas: files become cards, each folder becomes a zone holding its files. */
+  async function handleDrop(dt, at, targetId) {
+    const pending = readDrop(dt);
+    const groups = await pending;
+    const total = groups.reduce((n, g) => n + g.files.length, 0);
+    if (!total) return toast(groups.length ? 'That folder is empty' : 'Nothing to add', { tone: groups.length ? '' : 'bad' });
+    const target = targetId && Store.item(targetId);
+    if (target && (target.type === 'image' || target.type === 'file') && total === 1 && !groups.some((g) => g.name)) return setFileOn(target.id, groups[0].files[0].file);
+    if (total > 150) {
+      const ok = await askYesNo(`Add ${total} files?`, 'That is a lot of cards for one board. Each file is stored in the browser.', `Add ${total} files`);
+      if (!ok) return;
+    }
+    return addGroups(groups, at);
+  }
+
+  async function addFiles(files, at) { return addGroups([{ name: null, files: files.map((f) => ({ file: f, path: f.name })) }], at); }
+
+  async function addGroups(groups, at) {
+    if (!Canvas.boardId) return;
+    const total = groups.reduce((n, g) => n + g.files.length, 0);
+    const closeToast = total > 5 ? toast(`Adding ${total} files…`, { timeout: 0 }) : null;
+    let x = (at || Canvas.viewCenter()).x, y = (at || Canvas.viewCenter()).y;
+    const created = [];
+    try {
+      for (const g of groups) {
+        const r = await placeGroup(g, { x, y });
+        created.push(...r.ids);
+        x += r.w + 40;
+      }
+    } finally { if (closeToast) closeToast(); }
+    if (created.length) {
+      Canvas.setSelection(created);
+      const n = created.filter((id) => Store.item(id) && Store.item(id).type !== 'frame').length;
+      const folders = groups.filter((g) => g.name).length;
+      toast(`Added ${n} file${n === 1 ? '' : 's'}${folders ? ` from ${folders} folder${folders > 1 ? 's' : ''}` : ''}`);
+    }
+  }
+
+  /* Lay one group out as a grid. Named groups (folders) get a zone around them. */
+  async function placeGroup(g, base) {
+    const CELL = 260, GAP = 20, PAD = 20, HEAD = g.name ? 48 : 0;
+    const n = g.files.length;
+    const cols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(n))));
+    const ids = [];
+    const ox = base.x + (g.name ? PAD : 0), oy = base.y + HEAD;
+    let rowY = oy, rowH = 0;
+    let z = Store.maxZ(Canvas.boardId);
+    const frameId = g.name ? U.uid() : null;
+    for (let i = 0; i < n; i++) {
+      const { file, path } = g.files[i];
+      if (i && i % cols === 0) { rowY += rowH + GAP; rowH = 0; }
+      if (file.size > 200 * 1024 * 1024) { toast(`${file.name} is larger than 200 MB, skipped`, { tone: 'bad' }); continue; }
+      const rec = await Files.add(file);
+      const img = Files.isImage(file);
+      let w = 240, h = 104;
+      if (img) {
+        h = 180;
+        try { const d = await imageSize(rec.id); h = Math.max(80, Math.min(300, Math.round(w * d.h / d.w))); } catch (_) { /* keep default */ }
+      }
+      const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
       const it = newItem(Canvas.boardId, img ? 'image' : 'file', {
-        x: Math.round(pos.x), y: Math.round(pos.y), fileId: rec.id, title: img ? '' : f.name.replace(/\.[^.]+$/, ''),
-        z: Store.maxZ(Canvas.boardId) + 1, ...(img ? { w, h } : {}),
+        x: Math.round(ox + (i % cols) * CELL), y: Math.round(rowY), fileId: rec.id, z: ++z,
+        title: img ? '' : file.name.replace(/\.[^.]+$/, ''),
+        body: folder ? `${g.name ? g.name + '/' : ''}${folder}` : '',
+        ...(img ? { w, h } : {}),
       });
       Store.create('items', it, { label: 'Upload' });
-      created.push(it.id);
-      i++;
+      ids.push(it.id);
+      rowH = Math.max(rowH, h);
     }
-    if (created.length) { Canvas.setSelection(created); toast(`Added ${created.length} file${created.length > 1 ? 's' : ''}`); }
+    const contentW = Math.min(cols, n) * CELL - GAP;
+    const width = contentW + (g.name ? PAD * 2 : 0);
+    if (g.name) {
+      // Measure real card heights now that they are rendered, then fit the zone around them
+      await new Promise(requestAnimationFrame);
+      let bottom = rowY + rowH;
+      for (const id of ids) { const r = Canvas.rectOf(Store.item(id)); bottom = Math.max(bottom, r.y + r.h); }
+      const frame = newItem(Canvas.boardId, 'frame', { id: frameId, x: Math.round(base.x), y: Math.round(base.y), w: Math.round(width), h: Math.round(bottom - base.y + PAD), title: g.name, body: `${ids.length} file${ids.length === 1 ? '' : 's'}`, color: 'slate', z: 0 });
+      Store.create('items', frame, { label: 'Folder' });
+      ids.push(frame.id);
+    }
+    return { ids, w: width };
   }
 
   async function imageSize(fileId) {
@@ -849,7 +953,7 @@ const App = (() => {
 
   return {
     boot, openBoard, showHome, setView, select, focusItem, selectionChanged, menu, typeMenu, hideMenus, lightbox,
-    addFiles, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
+    addFiles, handleDrop, readDrop, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
     get spaceDown() { return spaceDown; },
     get tool() { return 'pan'; },
     get view() { return view; },

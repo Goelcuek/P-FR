@@ -36,12 +36,10 @@ const Canvas = (() => {
     wrap.addEventListener('dragleave', (e) => { if (e.target === wrap) wrap.classList.remove('drop'); });
     wrap.addEventListener('drop', (e) => {
       wrap.classList.remove('drop');
-      if (!e.dataTransfer.files.length) return;
+      if (!e.dataTransfer.types.includes('Files')) return;
       e.preventDefault();
       const target = e.target.closest && e.target.closest('.card');
-      const it = target && Store.item(target.dataset.id);
-      if (it && (it.type === 'image' || it.type === 'file') && e.dataTransfer.files.length === 1) { App.setFileOn(it.id, e.dataTransfer.files[0]); return; }
-      App.addFiles([...e.dataTransfer.files], toWorld(e.clientX, e.clientY));
+      App.handleDrop(e.dataTransfer, toWorld(e.clientX, e.clientY), target && target.dataset.id);
     });
 
     mini.addEventListener('pointerdown', (e) => {
@@ -629,7 +627,7 @@ const Canvas = (() => {
       if (!sel.has(id)) setSelection([id]);
       const it = Store.item(id);
       const items = [];
-      if (Rules.isActionable(it)) items.push({ label: Rules.isDone(it) ? 'Reopen' : 'Mark done ✓', fn: () => Store.batch(() => selected().forEach((sid) => { const x = Store.item(sid); if (Rules.isActionable(x)) Store.update('items', sid, Rules.donePatch(x, !Rules.isDone(it))); })) });
+      if (Rules.isActionable(it)) items.push({ label: Rules.isDone(it) ? 'Reopen' : 'Mark done', fn: () => Store.batch(() => selected().forEach((sid) => { const x = Store.item(sid); if (Rules.isActionable(x)) Store.update('items', sid, Rules.donePatch(x, !Rules.isDone(it))); })) });
       items.push(
         { label: 'Edit', fn: () => Inspector.focusMain() },
         { label: 'Duplicate', key: 'Ctrl+D', fn: duplicateSelected },

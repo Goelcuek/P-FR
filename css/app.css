@@ -220,7 +220,8 @@ body:not([data-view="canvas"]) #canvas { display: none; }
 #canvas.panning, #canvas.space { cursor: grabbing; }
 #canvas.space .card { cursor: grab; }
 #canvas.dragging { cursor: grabbing; }
-#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+/* No will-change here: it makes Chrome rasterise cards once and stretch the bitmap when zooming (blurry text). */
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #world.anim { transition: transform .2s ease-out; }
 #edges { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; z-index: 2; pointer-events: none; }
 .edge { fill: none; stroke: var(--edge); stroke-width: 1.5; }
@@ -360,10 +361,16 @@ body.no-mini #minimap { display: none; }
 #inspector { width: 0; flex: none; background: var(--panel); border-left: 1px solid var(--line2); display: flex; flex-direction: column; overflow: hidden; z-index: 6; }
 #inspector.open { width: 370px; }
 #inspector.drop { box-shadow: inset 0 0 0 2px var(--accent); }
-.insp-head { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); min-width: 370px; background: var(--bg2); }
+.insp-head { display: flex; align-items: center; gap: 8px; height: 40px; flex: none; padding: 0 6px 0 14px; border-bottom: 1px solid var(--line); background: var(--bg2); }
 #inspTitle { flex: 1; display: flex; align-items: center; gap: 8px; font-weight: 600; }
 #inspTitle .ico { display: inline-flex; color: var(--tc, var(--muted)); }
-#inspBody { flex: 1; overflow-y: auto; padding: 12px 14px 30px; min-width: 370px; }
+#inspBody { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 12px 14px 30px; }
+#inspBody .row > .inp, #inspBody .row > select { flex: 1 1 0; min-width: 0; }
+#inspBody .row > .btn { flex: none; }
+#inspBody .grid3 > *, .rpn-in { min-width: 0; }
+#inspBody .fld { min-width: 0; }
+.insp-foot .row { flex-wrap: wrap; }
+.att li .btn { padding: 0 6px; }
 .fld { margin-bottom: 12px; }
 .fld > label, .fld label:not(.switch) { display: block; font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .quick { display: flex; flex-wrap: wrap; gap: 0; margin-top: 3px; }

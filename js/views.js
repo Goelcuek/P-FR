@@ -106,7 +106,7 @@ const ActionsView = (() => {
         <input class="inp sm" data-f="q" placeholder="Search…" value="${esc(st.q)}">
         <span class="spacer"></span>
         <span class="muted small">${total} items${overdue ? ` · <b class="bad-t">${overdue} overdue</b>` : ''}</span>
-        <button class="btn sm" data-a="csv" title="Open in Excel">⤓ CSV</button>
+        <button class="btn sm" data-a="csv" title="Open in Excel">Export CSV</button>
         <button class="btn sm primary" data-a="new">New action</button>
       </div>
       <div class="tbl-wrap"><table class="tbl">

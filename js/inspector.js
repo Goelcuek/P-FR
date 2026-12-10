@@ -25,11 +25,16 @@ const Inspector = (() => {
     root.addEventListener('dragleave', () => root.classList.remove('drop'));
     root.addEventListener('drop', (e) => {
       root.classList.remove('drop');
-      if (!currentId || !e.dataTransfer.files.length) return;
+      if (!currentId || !e.dataTransfer.types.includes('Files')) return;
       e.preventDefault();
       const it = Store.item(currentId);
-      if (it.type === 'image' || it.type === 'file') App.setFileOn(it.id, e.dataTransfer.files[0]);
-      else if (TYPES[it.type].fields.includes('attachments')) App.attachFiles(it.id, [...e.dataTransfer.files]);
+      const pending = App.readDrop(e.dataTransfer);
+      pending.then((groups) => {
+        const files = groups.flatMap((g) => g.files.map((f) => f.file));
+        if (!files.length) return;
+        if (it.type === 'image' || it.type === 'file') App.setFileOn(it.id, files[0]);
+        else if (TYPES[it.type].fields.includes('attachments')) App.attachFiles(it.id, files);
+      });
     });
   }
 
@@ -329,7 +334,7 @@ const Inspector = (() => {
 
   function attachEl(it, label) {
     const ids = it.attachments || [];
-    const d = wrapField(label, `<ul class="att">${ids.map((id) => `<li data-id="${esc(id)}"><img data-file="${esc(id)}" class="att-thumb" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ext',textContent:'FILE'}))"><span class="att-name" data-filemeta="${esc(id)}">…</span><button class="btn xs ghost" data-a="open">Open</button><button class="btn xs ghost" data-a="dl">⤓</button><button class="x" data-a="rm" title="Remove">×</button></li>`).join('')}</ul><button class="btn sm" type="button" data-a="add">Attach files</button><span class="hint">or drop files on this panel</span>`);
+    const d = wrapField(label, `<ul class="att">${ids.map((id) => `<li data-id="${esc(id)}"><img data-file="${esc(id)}" class="att-thumb" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ext',textContent:'FILE'}))"><span class="att-name" data-filemeta="${esc(id)}">…</span><button class="btn xs ghost" data-a="open">Open</button><button class="btn xs ghost" data-a="dl" title="Download">${U.icon('download')}</button><button class="x" data-a="rm" title="Remove">×</button></li>`).join('')}</ul><button class="btn sm" type="button" data-a="add">Attach files</button><span class="hint">or drop files on this panel</span>`);
     d.querySelectorAll('li').forEach((li) => {
       const id = li.dataset.id;
       li.querySelector('[data-a=open]').onclick = () => Files.open(id);
