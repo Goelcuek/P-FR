@@ -1,0 +1,78 @@
+# P-FR: Project Follow-up Room
+
+A blank-canvas project tracking and follow-up tool built for manufacturing work: new product launches, 8D problem solving, kaizen events, equipment installs, and daily tier meetings.
+
+No install, no server, no account. Open `index.html` in Chrome or Edge and start working. Everything is saved automatically in the browser (IndexedDB), including photos and files, and the app works offline.
+
+## Getting started
+
+```bash
+# Option 1: double-click index.html
+
+# Option 2: serve it, which adds offline install as an app (PWA)
+python3 -m http.server 8080   # then open http://localhost:8080
+```
+
+On first launch, pick a template or a blank canvas.
+
+## What you can put on the canvas
+
+| Card | Use it for |
+|---|---|
+| 🎯 **Objective** | Goal with % progress and health (On track / At risk / Off track) |
+| ◆ **Milestone** | Gates and key dates (APQP phases, FAT/SAT) with a deliverables checklist |
+| ✔ **Action** | Who / what / by when, with priority, start and due dates, and sub-steps |
+| ⚠ **Issue / NCR** | Severity, part no., line/station, qty, containment, **5 Whys**, root cause, corrective action, 8D-style status stepper |
+| ⛨ **Risk** | FMEA-style Severity × Occurrence × Detection = **RPN**, colour-coded |
+| 📈 **KPI** | Record readings over time and compare against a target (higher or lower is better). Shows a trend sparkline |
+| ☑ **Checklist** | Audits, startup checks, 5S, LOTO, gate criteria |
+| ⏰ **Reminder** | Pops up in the app and as a desktop notification, with snooze. Can repeat daily, on weekdays, weekly, or monthly |
+| 📦 **Part / Order** | Parts, tools, or machines on order: supplier, PO, qty, ETA |
+| ☰ **Log** | Timestamped shift, gemba, or meeting log |
+| ✎ **Note** | Sticky note with light markdown |
+| ▭ **Zone** | Groups cards into an area; moving a zone moves its contents |
+| 🖼 / 📎 **Image & File** | Drop photos, drawings, PDFs, or spreadsheets onto the canvas, or paste a screenshot with Ctrl+V |
+
+You can attach files to any card, and link cards by dragging the dot on a card's edge onto another card. Dropping that dot on empty space creates a new linked card.
+
+## Views
+
+- **Canvas**: infinite whiteboard with pan, zoom, minimap, multi-select, align, copy and paste, and undo/redo.
+- **Actions**: one list of every open item across one or all projects. Filter by owner, status, or overdue; group by owner; change status inline; export to CSV for Excel.
+- **Timeline**: Gantt view. Drag bars to reschedule, drag a bar's edge to change its duration. Links show as dependencies, and late ones turn red.
+- **Dashboard**: overall health (automatic or set manually to Green/Amber/Red), overdue items, issues by severity, workload per person, KPI tiles, top risks.
+- **Report**: a printable weekly status report. Print it, save it as PDF, or copy it as text into an email.
+
+## Templates
+
+New product launch (APQP gates), 8D problem solving, Kaizen / CI event, Equipment install & commissioning, Daily tier board (SQDCP), and Blank.
+
+## Keyboard
+
+`T` action · `M` milestone · `I` issue · `O` objective · `K` KPI · `X` risk · `C` checklist · `R` reminder · `P` part · `L` log · `N` note · `Z` zone
+`Ctrl+K` search everything · `Ctrl+Z / Ctrl+Shift+Z` undo/redo · `Ctrl+D` duplicate · `Del` delete · `F` fit · `1–4` switch view · `?` help
+
+## Your data
+
+- Data is stored in this browser on this computer. The app asks the browser to keep the storage persistent.
+- Use **⋯ → Export everything** for backups, or to move your projects to another PC or a colleague. The JSON export includes the files. **Import backup** always adds the projects as copies and never overwrites existing ones.
+
+## Code layout
+
+Plain JavaScript with no dependencies and no build step.
+
+```
+index.html          app shell
+css/app.css         styles (dark and light themes, responsive, print)
+js/util.js          helpers, toasts
+js/db.js            IndexedDB storage + file blobs
+js/types.js         card types, fields, business rules (done / due / overdue / RPN / KPI)
+js/store.js         state, persistence, undo/redo
+js/templates.js     starter boards
+js/cards.js         card rendering
+js/canvas.js        canvas interaction
+js/inspector.js     side panel editor
+js/views.js         Actions, Timeline, Dashboard, Report
+js/app.js           navigation, menus, files, shortcuts, search, reminders, backup
+sw.js               offline cache (when served over http)
+```

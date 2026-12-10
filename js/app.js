@@ -1,0 +1,855 @@
+/* App shell: home screen, navigation, menus, modals, files, shortcuts, search, reminders, backup. */
+'use strict';
+
+const App = (() => {
+  let view = 'canvas';
+  let screen = 'home';
+  let spaceDown = false;
+  const BOARD_COLORS = ['#f97316', '#3b82f6', '#10b981', '#8b5cf6', '#ef4444', '#eab308', '#06b6d4', '#ec4899', '#64748b'];
+
+  /* ---------- boot ---------- */
+  async function boot() {
+    try {
+      await DB.open();
+      await Store.load();
+    } catch (e) {
+      document.body.innerHTML = `<div class="fatal"><h1>Storage unavailable</h1><p>${U.esc(e.message || e)}</p><p>This app keeps your data in the browser (IndexedDB). Private / incognito windows or blocked site storage prevent that.</p></div>`;
+      return;
+    }
+    applyTheme();
+    Canvas.init(); Inspector.init(); ActionsView.init(); TimelineView.init(); DashView.init();
+    buildDock();
+    bindTopbar();
+    bindKeys();
+    bindClipboard();
+    refreshOwners();
+    Store.on(onStoreChange);
+
+    // Clean up blobs nobody references any more
+    const refs = new Set();
+    for (const it of Store.allItems()) { if (it.fileId) refs.add(it.fileId); for (const a of it.attachments || []) refs.add(a); }
+    Files.gc(refs).catch(() => {});
+
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+    const last = Store.meta.lastBoard;
+    if (location.hash.startsWith('#b=') && Store.board(location.hash.slice(3))) openBoard(location.hash.slice(3), Store.meta.view);
+    else if (last && Store.board(last)) openBoard(last, Store.meta.view);
+    else showHome();
+
+    if (!Store.data.boards.size) setTimeout(() => newProjectModal(true), 300);
+
+    setInterval(checkReminders, 15000);
+    setTimeout(checkReminders, 1500);
+    setInterval(updateBell, 60000);
+    updateBell();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); updateBell(); } });
+
+    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+    window.addEventListener('hashchange', () => {
+      const h = location.hash;
+      if (h.startsWith('#b=') && Store.board(h.slice(3)) && h.slice(3) !== Canvas.boardId) openBoard(h.slice(3));
+      if (h === '' || h === '#') showHome();
+    });
+  }
+
+  /* ---------- change propagation ---------- */
+  const rerenderView = U.debounce(() => {
+    if (screen === 'board') {
+      if (view === 'actions') ActionsView.render();
+      if (view === 'timeline') TimelineView.render();
+      if (view === 'dashboard') DashView.render();
+      boardHeader();
+    } else renderHome();
+    updateBell();
+    updateUndo();
+  }, 120);
+
+  function onStoreChange(kind, rec) {
+    if (kind === 'boards' && rec._deleted && Canvas.boardId === rec.id) showHome();
+    // Keep the active table/timeline stable while someone is typing in the inspector
+    rerenderView();
+  }
+
+  /* ---------- theme ---------- */
+  function applyTheme() {
+    document.documentElement.dataset.theme = Store.meta.theme || 'dark';
+    U.$('#themeBtn') && (U.$('#themeBtn').textContent = Store.meta.theme === 'light' ? '☾' : '☀');
+  }
+  function toggleTheme() { Store.setMeta({ theme: Store.meta.theme === 'light' ? 'dark' : 'light' }); applyTheme(); Canvas.redrawMini(); }
+
+  /* ---------- screens ---------- */
+  function showHome() {
+    screen = 'home';
+    document.body.dataset.screen = 'home';
+    Store.setMeta({ lastBoard: null });
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    Inspector.hide();
+    renderHome();
+    updateUndo();
+  }
+
+  function openBoard(id, v) {
+    if (!Store.board(id)) return showHome();
+    screen = 'board';
+    document.body.dataset.screen = 'board';
+    if (Canvas.boardId !== id) { Canvas.load(id); Inspector.hide(); }
+    Store.setMeta({ lastBoard: id });
+    if (location.hash !== '#b=' + id) history.replaceState(null, '', '#b=' + id);
+    boardHeader();
+    setView(v || view || 'canvas');
+    U.$('#filterInput').value = '';
+    Canvas.setFilter({ text: '', mode: 'all' });
+    U.$('#filterMode').value = 'all';
+    refreshFilterOwners();
+  }
+
+  function boardHeader() {
+    const b = Store.board(Canvas.boardId); if (!b) return;
+    U.$('#boardName').textContent = b.name;
+    U.$('#boardDot').style.background = b.color || '#f97316';
+    document.title = `${b.name} · P-FR`;
+    const m = Metrics.of(Store.itemsOf(b.id));
+    const od = U.$('#tabOverdue');
+    od.textContent = m.overdue.length || '';
+    od.hidden = !m.overdue.length;
+  }
+
+  function setView(v) {
+    view = v;
+    Store.setMeta({ view: v });
+    document.body.dataset.view = v;
+    U.$$('#tabs [data-view]').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+    if (v === 'actions') ActionsView.render();
+    if (v === 'timeline') TimelineView.render();
+    if (v === 'dashboard') DashView.render();
+    if (v === 'canvas') { Canvas.redrawMini(); Canvas.redrawEdges(); }
+  }
+
+  /* ---------- home ---------- */
+  function renderHome() {
+    const root = U.$('#home');
+    const q = (U.$('#homeSearch') && U.$('#homeSearch').value || '').toLowerCase();
+    const showArchived = !!Store.meta.showArchived;
+    const boards = [...Store.data.boards.values()]
+      .filter((b) => (showArchived || !b.archived) && (!q || [b.name, b.customer, b.partNo, b.lead].join(' ').toLowerCase().includes(q)))
+      .sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || 0) - (a.updated || 0));
+    const all = Store.allItems();
+    const gm = Metrics.of(all);
+    const archivedCount = [...Store.data.boards.values()].filter((b) => b.archived).length;
+    const hadFocus = document.activeElement && document.activeElement.id === 'homeSearch';
+
+    root.innerHTML = `
+      <div class="home-wrap">
+        <div class="home-top">
+          <div><h1>Projects</h1><div class="muted">${Store.data.boards.size} projects · ${gm.open.length} open items${gm.overdue.length ? ` · <b class="bad-t">${gm.overdue.length} overdue</b>` : ''} · everything saved in this browser</div></div>
+          <span class="spacer"></span>
+          <input id="homeSearch" class="inp" placeholder="Search projects…" value="${U.esc(q)}">
+          <button class="btn" data-a="import">Import backup</button>
+          <button class="btn primary" data-a="new">＋ New project</button>
+        </div>
+        ${gm.overdue.length || gm.week.length ? `<div class="home-focus"><h3>Your follow-ups</h3><div class="focus-list">${[...gm.overdue, ...gm.week.filter((x) => !gm.overdue.includes(x))].slice(0, 8).map((it) => `<div class="li-row ${Rules.isOverdue(it) ? 'overdue' : ''}" data-item="${U.esc(it.id)}"><span class="tbadge" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<span class="muted small"> · ${U.esc((Store.board(it.boardId) || {}).name || '')}</span></span>${it.owner ? U.avatar(it.owner, 'xs') : ''}<span class="due ${Rules.dueTone(it)}">${U.esc(U.rel(Rules.due(it)))}</span></div>`).join('')}</div></div>` : ''}
+        <div class="board-grid">
+          ${boards.map((b) => {
+            const m = Metrics.of(Store.itemsOf(b.id));
+            const next = m.ms.find((x) => !Rules.isDone(x));
+            const rag = b.rag ? { G: 'ok', A: 'warn', R: 'bad' }[b.rag] : m.health;
+            return `<div class="bcard ${b.archived ? 'archived' : ''}" data-board="${U.esc(b.id)}" style="--bc:${U.esc(b.color || '#f97316')}">
+              <div class="bc-top"><span class="health-dot ${rag}" title="Status"></span><h3>${b.pinned ? '📌 ' : ''}${U.esc(b.name)}</h3><button class="icon-btn" data-menu="${U.esc(b.id)}" title="More">⋯</button></div>
+              <div class="muted small">${[b.customer, b.partNo].filter(Boolean).map(U.esc).join(' · ') || '&nbsp;'}</div>
+              <div class="bc-stats">
+                <div><b>${m.open.length}</b><span>open</span></div>
+                <div class="${m.overdue.length ? 'bad' : ''}"><b>${m.overdue.length}</b><span>overdue</span></div>
+                <div class="${m.openIssues.length ? 'warn' : ''}"><b>${m.openIssues.length}</b><span>issues</span></div>
+                <div><b>${m.msDone}/${m.ms.length}</b><span>milestones</span></div>
+              </div>
+              ${next ? `<div class="bc-next ${Rules.dueTone(next)}">◆ ${U.esc(titleOf(next))} · ${U.esc(U.rel(next.due))}</div>` : '<div class="bc-next muted">No upcoming milestone</div>'}
+              <div class="small muted">${b.archived ? 'Archived · ' : ''}Updated ${U.esc(U.ago(b.updated))}</div>
+            </div>`;
+          }).join('')}
+          <button class="bcard new" data-a="new"><span>＋</span>New project</button>
+        </div>
+        ${archivedCount ? `<div class="center"><button class="btn ghost sm" data-a="arch">${showArchived ? 'Hide' : 'Show'} ${archivedCount} archived</button></div>` : ''}
+      </div>`;
+
+    const s = U.$('#homeSearch');
+    s.oninput = U.debounce(() => renderHome(), 150);
+    if (hadFocus) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
+    root.querySelectorAll('[data-a=new]').forEach((b) => { b.onclick = () => newProjectModal(); });
+    root.querySelector('[data-a=import]').onclick = importBackup;
+    const ab = root.querySelector('[data-a=arch]'); if (ab) ab.onclick = () => { Store.setMeta({ showArchived: !showArchived }); renderHome(); };
+    root.querySelectorAll('[data-board]').forEach((c) => {
+      c.onclick = (e) => { if (e.target.closest('[data-menu]')) return; openBoard(c.dataset.board, 'canvas'); };
+    });
+    root.querySelectorAll('[data-item]').forEach((r) => { r.onclick = () => focusItem(r.dataset.item); });
+    root.querySelectorAll('[data-menu]').forEach((btn) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.menu; const b = Store.board(id);
+        menu(e.clientX, e.clientY, [
+          { label: 'Open', fn: () => openBoard(id, 'canvas') },
+          { label: 'Settings…', fn: () => boardSettings(id) },
+          { label: b.pinned ? 'Unpin' : 'Pin to top', fn: () => Store.update('boards', id, { pinned: !b.pinned }) },
+          { label: 'Duplicate', fn: () => duplicateBoard(id) },
+          { label: 'Export backup (.json)', fn: () => exportData([id]) },
+          { label: b.archived ? 'Unarchive' : 'Archive', fn: () => Store.update('boards', id, { archived: !b.archived }) },
+          { sep: true },
+          { label: 'Delete project…', danger: true, fn: () => deleteBoard(id) },
+        ]);
+      };
+    });
+  }
+
+  /* ---------- projects ---------- */
+  function newProjectModal(first) {
+    let tpl = 'blank';
+    let color = BOARD_COLORS[Store.data.boards.size % BOARD_COLORS.length];
+    const m = modal(`
+      <h2>${first ? 'Welcome to P-FR 👋' : 'New project'}</h2>
+      ${first ? '<p class="muted">A blank-canvas project follow-up tool for the shop floor. Start from a template or a blank board. Everything stays in this browser and works offline.</p>' : ''}
+      <div class="grid2">
+        <div class="fld"><label>Project name</label><input class="inp big" data-k="name" placeholder="e.g. Bracket X12: launch Line 4" autofocus></div>
+        <div class="fld"><label>Customer / internal sponsor</label><input class="inp" data-k="customer" placeholder="optional"></div>
+        <div class="fld"><label>Part no. / program</label><input class="inp" data-k="partNo" placeholder="optional"></div>
+        <div class="fld"><label>SOP / target date</label><input type="date" class="inp" data-k="sop"></div>
+      </div>
+      <div class="fld"><label>Colour</label><div class="swatches">${BOARD_COLORS.map((c) => `<button class="sw ${c === color ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
+      <div class="fld"><label>Start from</label>
+        <div class="tpl-grid">${Object.entries(TEMPLATES).map(([k, t]) => `<button class="tpl ${k === tpl ? 'on' : ''}" data-t="${k}"><span class="tpl-ico">${t.icon}</span><b>${U.esc(t.name)}</b><span class="small muted">${U.esc(t.desc)}</span></button>`).join('')}</div>
+      </div>
+      <div class="modal-foot">${first ? '<button class="btn ghost" data-a="import">Import a backup instead</button>' : ''}<span class="spacer"></span><button class="btn ghost" data-a="cancel">Cancel</button><button class="btn primary" data-a="ok">Create project</button></div>`, 'wide');
+    const el = m.el;
+    el.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { tpl = b.dataset.t; el.querySelectorAll('[data-t]').forEach((x) => x.classList.toggle('on', x === b)); const n = el.querySelector('[data-k=name]'); if (!n.value && tpl !== 'blank') n.placeholder = TEMPLATES[tpl].name; }; });
+    el.querySelectorAll('[data-c]').forEach((b) => { b.onclick = () => { color = b.dataset.c; el.querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === b)); }; });
+    el.querySelector('[data-a=cancel]').onclick = m.close;
+    const imp = el.querySelector('[data-a=import]'); if (imp) imp.onclick = () => { m.close(); importBackup(); };
+    const create = () => {
+      const v = (k) => el.querySelector(`[data-k=${k}]`).value.trim();
+      const name = v('name') || (tpl !== 'blank' ? TEMPLATES[tpl].name : 'Untitled project');
+      const b = Store.create('boards', { id: U.uid(), name, customer: v('customer'), partNo: v('partNo'), sop: v('sop'), color, template: tpl, rag: null, desc: '' }, { history: false });
+      instantiateTemplate(b.id, tpl);
+      m.close();
+      openBoard(b.id, 'canvas');
+      setTimeout(() => Canvas.fit(), 60);
+      if (tpl === 'blank') setTimeout(() => toast('Tip: double-click anywhere for a note, press <b>T</b> for an action, or drop photos & files right onto the canvas.', { html: true, timeout: 7000 }), 400);
+    };
+    el.querySelector('[data-a=ok]').onclick = create;
+    el.querySelector('[data-k=name]').onkeydown = (e) => { if (e.key === 'Enter') create(); };
+    setTimeout(() => el.querySelector('[data-k=name]').focus(), 50);
+  }
+
+  function boardSettings(id) {
+    const b = Store.board(id); if (!b) return;
+    let color = b.color;
+    const m = modal(`
+      <h2>Project settings</h2>
+      <div class="grid2">
+        <div class="fld"><label>Name</label><input class="inp big" data-k="name" value="${U.esc(b.name)}"></div>
+        <div class="fld"><label>Project lead</label><input class="inp" data-k="lead" list="ownersList" value="${U.esc(b.lead || '')}"></div>
+        <div class="fld"><label>Customer / sponsor</label><input class="inp" data-k="customer" value="${U.esc(b.customer || '')}"></div>
+        <div class="fld"><label>Part no. / program</label><input class="inp" data-k="partNo" value="${U.esc(b.partNo || '')}"></div>
+        <div class="fld"><label>SOP / target date</label><input type="date" class="inp" data-k="sop" value="${U.esc(b.sop || '')}"></div>
+        <div class="fld"><label>Overall status</label><select class="inp" data-k="rag"><option value="">Automatic (from data)</option><option value="G" ${b.rag === 'G' ? 'selected' : ''}>Green</option><option value="A" ${b.rag === 'A' ? 'selected' : ''}>Amber</option><option value="R" ${b.rag === 'R' ? 'selected' : ''}>Red</option></select></div>
+      </div>
+      <div class="fld"><label>Scope / description</label><textarea class="inp" rows="3" data-k="desc">${U.esc(b.desc || '')}</textarea></div>
+      <div class="fld"><label>Colour</label><div class="swatches">${BOARD_COLORS.map((c) => `<button class="sw ${c === color ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
+      <div class="modal-foot"><button class="btn danger ghost" data-a="del">Delete project</button><button class="btn ghost" data-a="exp">Export backup</button><span class="spacer"></span><button class="btn ghost" data-a="cancel">Cancel</button><button class="btn primary" data-a="ok">Save</button></div>`);
+    const el = m.el;
+    el.querySelectorAll('[data-c]').forEach((x) => { x.onclick = () => { color = x.dataset.c; el.querySelectorAll('[data-c]').forEach((y) => y.classList.toggle('on', y === x)); }; });
+    el.querySelector('[data-a=cancel]').onclick = m.close;
+    el.querySelector('[data-a=exp]').onclick = () => exportData([id]);
+    el.querySelector('[data-a=del]').onclick = () => { m.close(); deleteBoard(id); };
+    el.querySelector('[data-a=ok]').onclick = () => {
+      const p = { color };
+      el.querySelectorAll('[data-k]').forEach((i) => { p[i.dataset.k] = i.value.trim(); });
+      p.rag = p.rag || null;
+      if (!p.name) p.name = 'Untitled project';
+      Store.update('boards', id, p, { label: 'Project settings' });
+      m.close();
+      boardHeader();
+    };
+  }
+
+  function deleteBoard(id) {
+    const b = Store.board(id);
+    const n = Store.itemsOf(id).length;
+    confirmModal(`Delete “${b.name}”?`, `This removes the project and its ${n} cards from this browser. Export a backup first if you might need it.`, 'Delete project', () => {
+      Store.remove('boards', id);
+      if (Canvas.boardId === id) showHome(); else renderHome();
+      toast('Project deleted', { actions: [{ label: 'Undo', fn: () => { undo(); renderHome(); } }], timeout: 8000 });
+    });
+  }
+
+  function duplicateBoard(id) {
+    const b = Store.board(id);
+    const nb = Store.create('boards', { ...U.clone(b), id: U.uid(), name: b.name + ' (copy)', pinned: false, created: Date.now(), updated: Date.now() }, { history: false });
+    const map = {};
+    Store.batch(() => {
+      for (const it of Store.itemsOf(id)) { const n = { ...U.clone(it), id: U.uid(), boardId: nb.id }; map[it.id] = n.id; Store.create('items', n); }
+      for (const e of Store.edgesOf(id)) Store.create('edges', { ...U.clone(e), id: U.uid(), boardId: nb.id, from: map[e.from], to: map[e.to] });
+    });
+    renderHome();
+    toast('Project duplicated');
+  }
+
+  /* ---------- dock ---------- */
+  function buildDock() {
+    const dock = U.$('#dock');
+    dock.innerHTML = DOCK_ORDER.map((t) => {
+      const T = TYPES[t];
+      return `<button class="dock-btn" data-type="${t}" style="--tc:${T.color}" title="${U.esc(T.label)}: ${U.esc(T.desc)}${T.key ? ` (${T.key.toUpperCase()})` : ''}" draggable="true"><span class="di">${T.icon}</span><span class="dl">${U.esc(T.label.split(' ')[0])}</span></button>`;
+    }).join('') + '<div class="dock-sep"></div><button class="dock-btn" data-up="1" title="Upload photos & files (or drag them onto the canvas, or paste with Ctrl+V)"><span class="di">⤒</span><span class="dl">Upload</span></button>';
+    dock.querySelectorAll('[data-type]').forEach((b) => {
+      b.onclick = () => { if (view !== 'canvas') setView('canvas'); Canvas.addItem(b.dataset.type); };
+      b.ondragstart = (e) => { e.dataTransfer.setData('text/x-pfr-type', b.dataset.type); e.dataTransfer.effectAllowed = 'copy'; };
+    });
+    dock.querySelector('[data-up]').onclick = () => { if (view !== 'canvas') setView('canvas'); pickFiles(); };
+    const wrap = U.$('#canvas');
+    wrap.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('text/x-pfr-type')) e.preventDefault(); });
+    wrap.addEventListener('drop', (e) => {
+      const t = e.dataTransfer.getData('text/x-pfr-type');
+      if (!t) return;
+      e.preventDefault();
+      const p = Canvas.toWorld(e.clientX, e.clientY);
+      Canvas.addItem(t, { x: p.x - 40, y: p.y - 20 });
+    });
+  }
+
+  /* ---------- topbar ---------- */
+  function bindTopbar() {
+    U.$('#homeBtn').onclick = showHome;
+    U.$('#boardTitle').onclick = () => boardSettings(Canvas.boardId);
+    U.$$('#tabs [data-view]').forEach((b) => { b.onclick = () => setView(b.dataset.view); });
+    U.$('#reportBtn').onclick = () => Report.open();
+    U.$('#themeBtn').onclick = toggleTheme;
+    U.$('#searchBtn').onclick = () => palette();
+    U.$('#undoBtn').onclick = undo;
+    U.$('#redoBtn').onclick = redo;
+    U.$('#bellBtn').onclick = (e) => bellMenu(e);
+    U.$('#menuBtn').onclick = (e) => {
+      const r = e.currentTarget.getBoundingClientRect();
+      menu(r.right - 240, r.bottom + 6, [
+        { label: 'Export everything (backup)', fn: () => exportData(null) },
+        ...(screen === 'board' ? [{ label: 'Export this project', fn: () => exportData([Canvas.boardId]) }, { label: 'Project settings…', fn: () => boardSettings(Canvas.boardId) }] : []),
+        { label: 'Import backup…', fn: importBackup },
+        { sep: true },
+        { label: `${Store.meta.snap ? '☑' : '☐'} Snap cards to grid`, fn: () => Store.setMeta({ snap: !Store.meta.snap }) },
+        { label: `${Store.meta.minimap !== false ? '☑' : '☐'} Show minimap`, fn: () => { Store.setMeta({ minimap: Store.meta.minimap === false }); document.body.classList.toggle('no-mini', Store.meta.minimap === false); Canvas.redrawMini(); } },
+        { label: 'Enable desktop notifications', fn: () => askNotify(true) },
+        { label: 'Storage used…', fn: storageInfo },
+        { sep: true },
+        { label: 'Keyboard shortcuts & help', key: '?', fn: helpModal },
+      ]);
+    };
+    document.body.classList.toggle('no-mini', Store.meta.minimap === false);
+    const fi = U.$('#filterInput');
+    fi.oninput = () => Canvas.setFilter({ text: fi.value });
+    fi.onkeydown = (e) => { if (e.key === 'Escape') { fi.value = ''; Canvas.setFilter({ text: '' }); fi.blur(); } };
+    U.$('#filterMode').onchange = (e) => Canvas.setFilter({ mode: e.target.value });
+  }
+
+  function refreshOwners() {
+    U.$('#ownersList').innerHTML = Store.owners().map((o) => `<option value="${U.esc(o)}">`).join('');
+    refreshFilterOwners();
+  }
+  function refreshFilterOwners() {
+    const s = U.$('#filterMode'); const cur = s.value;
+    const owners = Store.owners();
+    s.innerHTML = `<option value="all">Show all</option><option value="open">Hide completed</option><option value="overdue">Overdue only</option><option value="week">Due within 7 days</option><option value="issues">Issues & risks</option>${owners.length ? `<optgroup label="Owner">${owners.map((o) => `<option value="owner:${U.esc(o)}">${U.esc(o)}</option>`).join('')}</optgroup>` : ''}`;
+    s.value = [...s.options].some((o) => o.value === cur) ? cur : 'all';
+  }
+
+  /* ---------- selection & navigation ---------- */
+  function selectionChanged() {
+    const ids = Canvas.selected();
+    if (ids.length) Inspector.show(ids); else Inspector.hide();
+  }
+  function select(ids) {
+    const it = Store.item(ids[0]);
+    if (it && it.boardId !== Canvas.boardId) openBoard(it.boardId, view);
+    Canvas.setSelection(ids);
+  }
+  function focusItem(id) {
+    const it = Store.item(id); if (!it) return;
+    if (screen !== 'board' || Canvas.boardId !== it.boardId) openBoard(it.boardId, 'canvas');
+    if (view !== 'canvas') setView('canvas');
+    Canvas.setSelection([id]);
+    requestAnimationFrame(() => Canvas.centerOn(id));
+  }
+
+  /* ---------- undo ---------- */
+  function undo() { const h = Store.undo(); if (h) { toast('Undone' + (h.label ? ': ' + h.label : ''), { timeout: 1500 }); afterHistory(); } }
+  function redo() { const h = Store.redo(); if (h) { toast('Redone' + (h.label ? ': ' + h.label : ''), { timeout: 1500 }); afterHistory(); } }
+  function afterHistory() {
+    if (screen === 'board' && !Store.board(Canvas.boardId)) return showHome();
+    if (screen === 'board') {
+      // boards restored by undo need their cards re-rendered
+      Canvas.rerenderAll();
+      Canvas.redrawEdges();
+      Canvas.setSelection(Canvas.selected().filter((id) => Store.item(id)), { silent: true });
+      selectionChanged();
+    }
+    rerenderView();
+  }
+  function updateUndo() { U.$('#undoBtn').disabled = !Store.canUndo; U.$('#redoBtn').disabled = !Store.canRedo; }
+
+  /* ---------- menus ---------- */
+  function hideMenus() { U.$$('.ctx').forEach((m) => m.remove()); }
+  function menu(x, y, items, title) {
+    hideMenus();
+    const m = U.el(`<div class="ctx">${title ? `<div class="ctx-title">${U.esc(title)}</div>` : ''}</div>`);
+    for (const it of items) {
+      if (it.sep) { m.appendChild(U.el('<div class="ctx-sep"></div>')); continue; }
+      const b = U.el(`<button class="ctx-item ${it.danger ? 'danger' : ''}"><span>${it.html || U.esc(it.label)}</span>${it.key ? `<kbd>${U.esc(it.key)}</kbd>` : ''}</button>`);
+      b.onclick = (e) => { e.stopPropagation(); if (!it.sub) hideMenus(); it.fn && it.fn(); };
+      m.appendChild(b);
+    }
+    document.body.appendChild(m);
+    const r = m.getBoundingClientRect();
+    m.style.left = Math.max(6, Math.min(x, innerWidth - r.width - 6)) + 'px';
+    m.style.top = Math.max(6, Math.min(y, innerHeight - r.height - 6)) + 'px';
+    setTimeout(() => document.addEventListener('pointerdown', function h(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('pointerdown', h, true); } }, true));
+    return m;
+  }
+  function typeMenu(x, y, cb, title = 'Add', extra = []) {
+    return menu(x, y, [
+      ...DOCK_ORDER.map((t) => ({ html: `<span class="mi" style="--tc:${TYPES[t].color}">${TYPES[t].icon}</span> ${U.esc(TYPES[t].label)}`, key: TYPES[t].key ? TYPES[t].key.toUpperCase() : '', fn: () => cb(t) })),
+      ...extra,
+    ], title);
+  }
+
+  /* ---------- modals ---------- */
+  function modal(html, cls = '') {
+    const ov = U.el(`<div class="modal-ov"><div class="modal ${cls}" role="dialog">${html}</div></div>`);
+    document.body.appendChild(ov);
+    const close = () => { ov.remove(); document.removeEventListener('keydown', esc, true); };
+    const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', esc, true);
+    ov.addEventListener('pointerdown', (e) => { if (e.target === ov) close(); });
+    return { el: ov.querySelector('.modal'), close };
+  }
+  function confirmModal(title, text, okLabel, fn) {
+    const m = modal(`<h2>${U.esc(title)}</h2><p>${U.esc(text)}</p><div class="modal-foot"><span class="spacer"></span><button class="btn ghost" data-a="c">Cancel</button><button class="btn danger" data-a="ok">${U.esc(okLabel)}</button></div>`);
+    m.el.querySelector('[data-a=c]').onclick = m.close;
+    m.el.querySelector('[data-a=ok]').onclick = () => { m.close(); fn(); };
+    m.el.querySelector('[data-a=ok]').focus();
+  }
+
+  function helpModal() {
+    const k = (a, b) => `<tr><td><kbd>${a}</kbd></td><td>${b}</td></tr>`;
+    const m = modal(`<h2>How it works</h2>
+      <div class="grid2 help">
+        <div>
+          <h3>Canvas</h3>
+          <table>${k('Drag background', 'Pan around')}${k('Wheel / pinch', 'Zoom')}${k('Shift + drag', 'Select an area')}${k('Double-click', 'New note at that spot')}${k('Right-click', 'Add / card menu')}${k('Drag the ● dot', 'Link cards (drop on empty space to create a linked card)')}${k('Drop files', 'Photos → image cards, others → file cards')}${k('Ctrl + V', 'Paste screenshot, text or copied cards')}</table>
+          <h3>Tips</h3>
+          <ul class="small"><li>Click a status pill on a card to advance it.</li><li>Moving a <b>Zone</b> moves everything inside it.</li><li>Use <b>Report</b> for a printable weekly status (PDF).</li><li>Everything saves automatically, in this browser. Use <b>⋯ → Export</b> for backups or to move to another PC.</li></ul>
+        </div>
+        <div>
+          <h3>Keys</h3>
+          <table>${DOCK_ORDER.filter((t) => TYPES[t].key).map((t) => k(TYPES[t].key.toUpperCase(), 'New ' + TYPES[t].label)).join('')}
+          ${k('Ctrl K', 'Search everything')}${k('Ctrl Z / Ctrl Shift Z', 'Undo / redo')}${k('Ctrl D', 'Duplicate')}${k('Ctrl C / V', 'Copy / paste cards')}${k('Del', 'Delete selection')}${k('F', 'Fit to screen')}${k('Arrows', 'Nudge (Shift = more)')}${k('1 2 3 4', 'Canvas / Actions / Timeline / Dashboard')}${k('Space + drag', 'Pan')}${k('Esc', 'Clear selection')}</table>
+        </div>
+      </div>
+      <div class="modal-foot"><span class="spacer"></span><button class="btn primary" data-a="ok">Got it</button></div>`, 'wide');
+    m.el.querySelector('[data-a=ok]').onclick = m.close;
+  }
+
+  async function lightbox(fileId, title) {
+    const url = await Files.url(fileId); if (!url) return;
+    const meta = await Files.meta(fileId);
+    const ov = U.el(`<div class="lightbox"><img src="${url}" alt=""><div class="lb-bar"><b>${U.esc(title || (meta && meta.name) || '')}</b><span class="muted">${meta ? U.esc(meta.name) + ' · ' + U.fmtBytes(meta.size) : ''}</span><span class="spacer"></span><button class="btn sm" data-a="dl">Download</button><button class="btn sm" data-a="new">Open in new tab</button><button class="btn sm" data-a="x">Close ✕</button></div></div>`);
+    document.body.appendChild(ov);
+    const close = () => { ov.remove(); document.removeEventListener('keydown', k, true); };
+    const k = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+    document.addEventListener('keydown', k, true);
+    const img = ov.querySelector('img');
+    let zoomed = false;
+    img.onclick = () => { zoomed = !zoomed; ov.classList.toggle('zoomed', zoomed); };
+    ov.onclick = (e) => { if (e.target === ov) close(); };
+    ov.querySelector('[data-a=x]').onclick = close;
+    ov.querySelector('[data-a=dl]').onclick = () => Files.download(fileId);
+    ov.querySelector('[data-a=new]').onclick = () => window.open(url, '_blank');
+  }
+
+  /* ---------- files ---------- */
+  function filePicker(multiple, accept) {
+    return new Promise((res) => {
+      const i = document.createElement('input');
+      i.type = 'file'; i.multiple = !!multiple; if (accept) i.accept = accept;
+      i.onchange = () => res([...i.files]);
+      i.click();
+    });
+  }
+
+  async function addFiles(files, at) {
+    if (!Canvas.boardId || !files.length) return;
+    const base = at || Canvas.viewCenter();
+    const created = [];
+    let i = 0;
+    for (const f of files) {
+      if (f.size > 200 * 1024 * 1024) { toast(`${f.name} is larger than 200 MB, skipped`, { tone: 'bad' }); continue; }
+      const rec = await Files.add(f);
+      const img = Files.isImage(f);
+      let w = 320, h = 240;
+      if (img) {
+        try {
+          const dims = await imageSize(rec.id);
+          const ratio = dims.h / dims.w;
+          w = Math.min(420, Math.max(200, dims.w)); h = Math.round(w * ratio);
+        } catch (_) { /* keep defaults */ }
+      }
+      const pos = { x: base.x + (i % 4) * 30 + Math.floor(i / 4) * 340, y: base.y + (i % 4) * 30 };
+      const it = newItem(Canvas.boardId, img ? 'image' : 'file', {
+        x: Math.round(pos.x), y: Math.round(pos.y), fileId: rec.id, title: img ? '' : f.name.replace(/\.[^.]+$/, ''),
+        z: Store.maxZ(Canvas.boardId) + 1, ...(img ? { w, h } : {}),
+      });
+      Store.create('items', it, { label: 'Upload' });
+      created.push(it.id);
+      i++;
+    }
+    if (created.length) { Canvas.setSelection(created); toast(`Added ${created.length} file${created.length > 1 ? 's' : ''}`); }
+  }
+
+  async function imageSize(fileId) {
+    const url = await Files.url(fileId);
+    return new Promise((res, rej) => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = rej; im.src = url; });
+  }
+
+  async function setFileOn(itemId, file) {
+    const it = Store.item(itemId); if (!it) return;
+    const rec = await Files.add(file);
+    const patch = { fileId: rec.id };
+    if (it.type === 'file' && !it.title) patch.title = file.name.replace(/\.[^.]+$/, '');
+    if (it.type === 'image') { try { const d = await imageSize(rec.id); patch.h = Math.round((it.w || 320) * d.h / d.w); } catch (_) { /* ignore */ } }
+    Store.update('items', itemId, patch, { label: 'Set file' });
+  }
+  async function pickFileFor(itemId) {
+    const it = Store.item(itemId);
+    const [f] = await filePicker(false, it && it.type === 'image' ? 'image/*' : '');
+    if (f) setFileOn(itemId, f);
+  }
+  async function pickFiles(at) { const fs = await filePicker(true); if (fs.length) addFiles(fs, at); }
+  async function attachFiles(itemId, files) {
+    const ids = [];
+    for (const f of files) ids.push((await Files.add(f)).id);
+    const it = Store.item(itemId);
+    Store.update('items', itemId, { attachments: [...(it.attachments || []), ...ids] }, { label: 'Attach' });
+    toast(`Attached ${ids.length} file${ids.length > 1 ? 's' : ''}`);
+  }
+  async function attachTo(itemId) { const fs = await filePicker(true); if (fs.length) attachFiles(itemId, fs); }
+
+  /* ---------- clipboard ---------- */
+  function bindClipboard() {
+    document.addEventListener('copy', (e) => {
+      if (screen !== 'board' || view !== 'canvas' || isTyping()) return;
+      const token = Canvas.copy();
+      if (token) { e.clipboardData.setData('text/plain', token); e.preventDefault(); toast(`Copied ${Canvas.selected().length} card(s)`, { timeout: 1200 }); }
+    });
+    document.addEventListener('cut', (e) => {
+      if (screen !== 'board' || view !== 'canvas' || isTyping()) return;
+      const token = Canvas.copy();
+      if (token) { e.clipboardData.setData('text/plain', token); e.preventDefault(); Canvas.deleteSelected(); }
+    });
+    document.addEventListener('paste', (e) => {
+      if (screen !== 'board' || isTyping()) return;
+      const files = [...(e.clipboardData.files || [])];
+      if (files.length) {
+        e.preventDefault();
+        if (view !== 'canvas') setView('canvas');
+        const sel = Canvas.selected();
+        const it = sel.length === 1 && Store.item(sel[0]);
+        if (it && (it.type === 'image' || it.type === 'file') && !it.fileId) return setFileOn(it.id, files[0]);
+        const named = files.map((f, i) => (f.name && f.name !== 'image.png' ? f : new File([f], `screenshot-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}${i ? '-' + i : ''}.png`, { type: f.type })));
+        return addFiles(named);
+      }
+      const text = e.clipboardData.getData('text/plain');
+      if (text && text === Canvas.clipToken()) { e.preventDefault(); if (view !== 'canvas') setView('canvas'); Canvas.paste(null); return; }
+      if (text && text.trim()) {
+        e.preventDefault();
+        if (view !== 'canvas') setView('canvas');
+        const lines = text.trim().split(/\r?\n/);
+        const isUrl = /^https?:\/\/\S+$/.test(text.trim());
+        Canvas.addItem('note', null, { title: isUrl ? 'Link' : '', body: text.trim().slice(0, 20000), w: lines.length > 8 || text.length > 300 ? 320 : 240 }, { noFocus: true });
+      }
+    });
+  }
+
+  /* ---------- keyboard ---------- */
+  const isTyping = () => { const a = document.activeElement; return a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable); };
+
+  function bindKeys() {
+    document.addEventListener('keydown', (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); palette(); return; }
+      if (document.querySelector('.modal-ov, .palette-ov, .lightbox, .report-overlay')) return;
+      if (e.key === 'Escape') {
+        if (isTyping()) { document.activeElement.blur(); return; }
+        hideMenus();
+        if (screen === 'board') { Canvas.setSelection([]); }
+        return;
+      }
+      if (isTyping()) return;
+      if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+      if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+      if (screen !== 'board') { if (e.key === 'n' && !mod) newProjectModal(); return; }
+      if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); Canvas.duplicateSelected(); return; }
+      if (mod && e.key.toLowerCase() === 'a' && view === 'canvas') { e.preventDefault(); Canvas.selectAll(); return; }
+      if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); Report.open(); return; }
+      if (mod) return;
+      if (e.key === ' ' && !spaceDown) { spaceDown = true; U.$('#canvas').classList.add('space'); e.preventDefault(); return; }
+      if (['1', '2', '3', '4'].includes(e.key)) { setView(['canvas', 'actions', 'timeline', 'dashboard'][Number(e.key) - 1]); return; }
+      if (e.key === '?') { helpModal(); return; }
+      if (e.key === '/') { e.preventDefault(); if (view !== 'canvas') setView('canvas'); U.$('#filterInput').focus(); return; }
+      if (view !== 'canvas') return;
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); Canvas.deleteSelected(); return; }
+      if (e.key === 'f' || e.key === 'F') { Canvas.fit(); return; }
+      if (e.key === 'Enter' && Canvas.selected().length === 1) { e.preventDefault(); Inspector.focusMain(); return; }
+      if (e.key === '+' || e.key === '=') { Canvas.zoomAt(null, 1.2); return; }
+      if (e.key === '-') { Canvas.zoomAt(null, 1 / 1.2); return; }
+      if (e.key === '0') { Canvas.setZoom(1); return; }
+      const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      if (arrows[e.key] && Canvas.selected().length) { e.preventDefault(); const s = e.shiftKey ? 40 : 8; Canvas.nudge(arrows[e.key][0] * s, arrows[e.key][1] * s); return; }
+      const t = DOCK_ORDER.find((x) => TYPES[x].key === e.key.toLowerCase());
+      if (t) { e.preventDefault(); Canvas.addItem(t); }
+    });
+    document.addEventListener('keyup', (e) => { if (e.key === ' ') { spaceDown = false; U.$('#canvas').classList.remove('space'); } });
+    window.addEventListener('blur', () => { spaceDown = false; U.$('#canvas').classList.remove('space'); });
+  }
+
+  /* ---------- command palette ---------- */
+  function palette() {
+    if (document.querySelector('.palette-ov')) return;
+    const ov = U.el(`<div class="palette-ov"><div class="palette"><input class="inp big" placeholder="Search cards, projects, owners, part numbers… or type a command"><div class="pal-list"></div><div class="pal-foot small muted">↑↓ to move · Enter to open · Esc to close</div></div></div>`);
+    document.body.appendChild(ov);
+    const inp = ov.querySelector('input'), list = ov.querySelector('.pal-list');
+    let results = [], idx = 0;
+    const close = () => ov.remove();
+    const cmds = () => [
+      ...(screen === 'board' ? DOCK_ORDER.map((t) => ({ k: 'cmd', label: `New ${TYPES[t].label}`, icon: TYPES[t].icon, fn: () => { setView('canvas'); Canvas.addItem(t); } })) : []),
+      { k: 'cmd', label: 'New project', icon: '＋', fn: () => newProjectModal() },
+      ...(screen === 'board' ? [
+        { k: 'cmd', label: 'Go to Canvas', icon: '▦', fn: () => setView('canvas') },
+        { k: 'cmd', label: 'Go to Actions', icon: '☰', fn: () => setView('actions') },
+        { k: 'cmd', label: 'Go to Timeline', icon: '▤', fn: () => setView('timeline') },
+        { k: 'cmd', label: 'Go to Dashboard', icon: '◔', fn: () => setView('dashboard') },
+        { k: 'cmd', label: 'Status report (print / PDF)', icon: '🖨', fn: () => Report.open() },
+        { k: 'cmd', label: 'Upload files', icon: '⤒', fn: () => { setView('canvas'); pickFiles(); } },
+        { k: 'cmd', label: 'Fit canvas to screen', icon: '⤢', fn: () => { setView('canvas'); Canvas.fit(); } },
+      ] : []),
+      { k: 'cmd', label: 'All projects (home)', icon: '⌂', fn: showHome },
+      { k: 'cmd', label: 'Export backup', icon: '⤓', fn: () => exportData(null) },
+      { k: 'cmd', label: 'Import backup', icon: '⤒', fn: importBackup },
+      { k: 'cmd', label: 'Toggle light / dark theme', icon: '◐', fn: toggleTheme },
+      { k: 'cmd', label: 'Keyboard shortcuts', icon: '?', fn: helpModal },
+    ];
+    const search = () => {
+      const q = inp.value.trim().toLowerCase();
+      const words = q.split(/\s+/).filter(Boolean);
+      const hit = (s) => words.every((w) => s.includes(w));
+      results = [];
+      if (!q) {
+        const recent = Store.allItems().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 6);
+        results.push(...recent.map((it) => ({ k: 'item', it })));
+        results.push(...cmds().slice(0, 8));
+      } else {
+        results.push(...cmds().filter((c) => hit(c.label.toLowerCase())).slice(0, 5));
+        results.push(...[...Store.data.boards.values()].filter((b) => hit([b.name, b.customer, b.partNo].join(' ').toLowerCase())).map((b) => ({ k: 'board', b })));
+        const items = Store.allItems().filter((it) => hit(Rules.searchText(it))).sort((a, b) => {
+          const at = (a.title || '').toLowerCase().includes(q) ? 0 : 1, bt = (b.title || '').toLowerCase().includes(q) ? 0 : 1;
+          return at - bt || (b.updated || 0) - (a.updated || 0);
+        }).slice(0, 40);
+        results.push(...items.map((it) => ({ k: 'item', it })));
+      }
+      idx = 0;
+      draw();
+    };
+    const draw = () => {
+      list.innerHTML = results.map((r, i) => {
+        if (r.k === 'cmd') return `<div class="pal-row ${i === idx ? 'on' : ''}" data-i="${i}"><span class="pi">${r.icon}</span><span class="grow">${U.esc(r.label)}</span><span class="muted small">command</span></div>`;
+        if (r.k === 'board') return `<div class="pal-row ${i === idx ? 'on' : ''}" data-i="${i}"><span class="pi" style="color:${U.esc(r.b.color)}">●</span><span class="grow"><b>${U.esc(r.b.name)}</b></span><span class="muted small">project</span></div>`;
+        const it = r.it;
+        return `<div class="pal-row ${i === idx ? 'on' : ''} ${Rules.isOverdue(it) ? 'overdue' : ''}" data-i="${i}"><span class="pi" style="color:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<span class="muted small"> · ${U.esc((Store.board(it.boardId) || {}).name || '')}</span></span>${it.owner ? U.avatar(it.owner, 'xs') : ''}${Rules.isActionable(it) ? Cards.pill(Rules.statusOf(it), false) : `<span class="muted small">${U.esc(TYPES[it.type].label)}</span>`}</div>`;
+      }).join('') || '<div class="empty">No matches</div>';
+      const on = list.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+      list.querySelectorAll('[data-i]').forEach((n) => { n.onclick = () => { idx = Number(n.dataset.i); go(); }; });
+    };
+    const go = () => {
+      const r = results[idx]; if (!r) return;
+      close();
+      if (r.k === 'cmd') r.fn();
+      if (r.k === 'board') openBoard(r.b.id, 'canvas');
+      if (r.k === 'item') focusItem(r.it.id);
+    };
+    inp.oninput = search;
+    inp.onkeydown = (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); idx = Math.min(results.length - 1, idx + 1); draw(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); idx = Math.max(0, idx - 1); draw(); }
+      if (e.key === 'Enter') { e.preventDefault(); go(); }
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+    };
+    ov.addEventListener('pointerdown', (e) => { if (e.target === ov) close(); });
+    search();
+    inp.focus();
+  }
+
+  /* ---------- reminders & notifications ---------- */
+  function askNotify(explicit) {
+    if (!('Notification' in window)) { if (explicit) toast('This browser does not support notifications'); return; }
+    if (Notification.permission === 'granted') { if (explicit) toast('Notifications are on ✓'); return; }
+    if (Notification.permission === 'denied') { if (explicit) toast('Notifications are blocked in the browser settings for this site', { tone: 'bad' }); return; }
+    Notification.requestPermission().then((p) => { if (p === 'granted') toast('Desktop notifications enabled'); });
+  }
+
+  function checkReminders() {
+    const now = new Date();
+    for (const it of Store.allItems()) {
+      if (it.type !== 'reminder' || it.done || !it.remindAt) continue;
+      if (new Date(it.remindAt) > now || it.notifiedFor === it.remindAt) continue;
+      Store.update('items', it.id, { notifiedFor: it.remindAt }, { history: false, touch: false });
+      const board = Store.board(it.boardId);
+      const title = it.title || 'Reminder';
+      toast(`<b>⏰ ${U.esc(title)}</b><div class="small">${U.esc(board ? board.name : '')}${it.body ? ' · ' + U.esc(U.plain(it.body, 80)) : ''}</div>`, {
+        html: true, timeout: 0, tone: 'rem',
+        actions: [
+          { label: 'Open', fn: () => focusItem(it.id) },
+          { label: 'Snooze 15 min', fn: () => snooze(it.id, 15) },
+          { label: 'Snooze 1 h', fn: () => snooze(it.id, 60) },
+          { label: 'Done ✓', primary: true, fn: () => { const cur = Store.item(it.id); if (cur) Store.update('items', it.id, Rules.donePatch(cur, true)); } },
+        ],
+      });
+      beep();
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          const n = new Notification('⏰ ' + title, { body: (board ? board.name + ': ' : '') + U.plain(it.body, 120), tag: it.id, requireInteraction: true });
+          n.onclick = () => { window.focus(); focusItem(it.id); n.close(); };
+        } catch (_) { /* some platforms need a service worker */ }
+      }
+    }
+    updateBell();
+  }
+  function snooze(id, min) {
+    const d = new Date(); d.setMinutes(d.getMinutes() + min);
+    Store.update('items', id, { remindAt: U.dtLocal(d), notifiedFor: null, done: false }, { label: 'Snooze' });
+    toast(`Snoozed until ${U.fmtTime(d)}`, { timeout: 1800 });
+  }
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.18].forEach((t) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(0.2, ctx.currentTime + t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.15);
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.16);
+      });
+    } catch (_) { /* audio not allowed yet */ }
+  }
+
+  function attention() {
+    return Store.allItems().filter((it) => Rules.isActionable(it) && !Rules.isDone(it) && (Rules.isOverdue(it) || U.daysUntil(Rules.due(it)) === 0))
+      .sort((a, b) => (Rules.due(a) || '').localeCompare(Rules.due(b) || ''));
+  }
+  function updateBell() {
+    const n = attention().length;
+    const b = U.$('#bellCount');
+    b.textContent = n > 99 ? '99+' : n;
+    b.hidden = !n;
+    if (screen === 'board') boardHeader();
+  }
+  function bellMenu(e) {
+    const list = attention();
+    const r = e.currentTarget.getBoundingClientRect();
+    const upcoming = Store.allItems().filter((it) => it.type === 'reminder' && !it.done && it.remindAt && new Date(it.remindAt) > new Date()).sort((a, b) => a.remindAt.localeCompare(b.remindAt)).slice(0, 5);
+    menu(r.right - 340, r.bottom + 6, [
+      ...(list.length ? list.slice(0, 14).map((it) => ({ html: `<span class="mi" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<div class="small muted">${U.esc((Store.board(it.boardId) || {}).name || '')}${it.owner ? ' · ' + U.esc(it.owner) : ''}</div></span><span class="due ${Rules.dueTone(it)}">${U.esc(it.type === 'reminder' ? U.fmtDT(it.remindAt) : U.rel(Rules.due(it)))}</span>`, fn: () => focusItem(it.id) })) : [{ html: '<span class="muted">Nothing overdue or due today 🎉</span>' }]),
+      ...(upcoming.length ? [{ sep: true }, ...upcoming.map((it) => ({ html: `<span class="mi">⏰</span><span class="grow">${U.esc(titleOf(it))}</span><span class="small muted">${U.esc(U.fmtDT(it.remindAt))}</span>`, fn: () => focusItem(it.id) }))] : []),
+      { sep: true },
+      { label: 'Open the full actions list', fn: () => { if (screen !== 'board') { const b = [...Store.data.boards.values()][0]; if (b) openBoard(b.id); } Store.setMeta({ actions: { ...(Store.meta.actions || {}), scope: 'all', status: 'overdue' } }); ActionsView.init(); setView('actions'); } },
+    ], 'Needs attention').classList.add('bell-menu');
+  }
+
+  /* ---------- backup ---------- */
+  async function exportData(boardIds) {
+    const boards = boardIds ? boardIds.map(Store.board).filter(Boolean) : [...Store.data.boards.values()];
+    const ids = new Set(boards.map((b) => b.id));
+    const items = Store.allItems().filter((i) => ids.has(i.boardId));
+    const edges = [...Store.data.edges.values()].filter((e) => ids.has(e.boardId));
+    const fileIds = new Set();
+    for (const it of items) { if (it.fileId) fileIds.add(it.fileId); for (const a of it.attachments || []) fileIds.add(a); }
+    const done = toast('Preparing backup…', { timeout: 0 });
+    const files = [];
+    for (const id of fileIds) {
+      const r = await Files.get(id);
+      if (r) files.push({ id: r.id, name: r.name, type: r.type, size: r.size, added: r.added, data: await U.blobToDataURL(r.blob) });
+    }
+    done();
+    const payload = { app: 'pfr', version: 1, exported: new Date().toISOString(), boards, items, edges, files };
+    const name = boards.length === 1 ? boards[0].name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') : 'all-projects';
+    U.download(`pfr-${name}-${U.todayStr()}.json`, JSON.stringify(payload), 'application/json');
+    Store.setMeta({ lastBackup: Date.now() });
+    toast(`Backup saved (${boards.length} project${boards.length > 1 ? 's' : ''}, ${files.length} files)`);
+  }
+
+  async function importBackup() {
+    const [f] = await filePicker(false, '.json,application/json');
+    if (!f) return;
+    let data;
+    try { data = JSON.parse(await f.text()); } catch (e) { return toast('That file is not a valid backup', { tone: 'bad' }); }
+    if (!data || data.app !== 'pfr' || !Array.isArray(data.boards)) return toast('That file is not a P-FR backup', { tone: 'bad' });
+    const close = toast('Importing…', { timeout: 0 });
+    // Fresh ids so an import never overwrites existing work
+    const fmap = {}, bmap = {}, imap = {};
+    for (const fl of data.files || []) {
+      try {
+        const blob = await U.dataURLToBlob(fl.data);
+        const id = U.uid();
+        await DB.put('files', { id, name: fl.name, type: fl.type, size: fl.size, added: fl.added || Date.now(), blob });
+        fmap[fl.id] = id;
+      } catch (e) { console.warn('file import failed', e); }
+    }
+    for (const b of data.boards) {
+      const nb = { ...b, id: U.uid(), viewport: b.viewport };
+      bmap[b.id] = nb.id;
+      if ([...Store.data.boards.values()].some((x) => x.name === b.name)) nb.name = b.name + ' (imported)';
+      Store.create('boards', nb, { history: false });
+    }
+    for (const it of data.items || []) {
+      if (!bmap[it.boardId] || !TYPES[it.type]) continue;
+      const n = { ...it, id: U.uid(), boardId: bmap[it.boardId], fileId: it.fileId ? fmap[it.fileId] || null : it.fileId, attachments: (it.attachments || []).map((a) => fmap[a]).filter(Boolean) };
+      imap[it.id] = n.id;
+      Store.create('items', n, { history: false });
+    }
+    for (const e of data.edges || []) {
+      if (imap[e.from] && imap[e.to]) Store.create('edges', { ...e, id: U.uid(), boardId: bmap[e.boardId], from: imap[e.from], to: imap[e.to] }, { history: false });
+    }
+    close();
+    refreshOwners();
+    toast(`Imported ${data.boards.length} project(s)`);
+    if (data.boards.length === 1) openBoard(bmap[data.boards[0].id], 'canvas'); else showHome();
+  }
+
+  async function storageInfo() {
+    let txt = 'Unknown';
+    if (navigator.storage && navigator.storage.estimate) {
+      const e = await navigator.storage.estimate();
+      const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+      txt = `${U.fmtBytes(e.usage)} used of ~${U.fmtBytes(e.quota)} available.<br>${persisted ? '✓ Storage is <b>persistent</b>: the browser will not clear it automatically.' : '⚠ Storage is not marked persistent; the browser may clear it under disk pressure. Export backups regularly.'}`;
+    }
+    const lb = Store.meta.lastBackup;
+    const m = modal(`<h2>Storage</h2><p>${txt}</p><p>Last backup: <b>${lb ? U.esc(new Date(lb).toLocaleString()) : 'never'}</b></p><p class="muted small">All data (projects, cards, photos, files) is stored in this browser's IndexedDB on this computer. To move to another PC or share with a colleague, export a backup and import it there.</p><div class="modal-foot"><span class="spacer"></span><button class="btn" data-a="exp">Export backup now</button><button class="btn primary" data-a="ok">OK</button></div>`);
+    m.el.querySelector('[data-a=ok]').onclick = m.close;
+    m.el.querySelector('[data-a=exp]').onclick = () => { m.close(); exportData(null); };
+  }
+
+  return {
+    boot, openBoard, showHome, setView, select, focusItem, selectionChanged, menu, typeMenu, hideMenus, lightbox,
+    addFiles, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
+    get spaceDown() { return spaceDown; },
+    get tool() { return 'pan'; },
+    get view() { return view; },
+  };
+})();
+
+document.addEventListener('DOMContentLoaded', () => App.boot());

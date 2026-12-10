@@ -1,0 +1,125 @@
+/* IndexedDB wrapper. Everything (boards, cards, links, uploaded files) lives in the browser. */
+'use strict';
+
+const DB = (() => {
+  const NAME = 'pfr-workspace';
+  const VERSION = 1;
+  const STORES = ['boards', 'items', 'edges', 'files', 'meta'];
+  let db = null;
+
+  function open() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(NAME, VERSION);
+      req.onupgradeneeded = () => {
+        const d = req.result;
+        for (const s of STORES) if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
+      };
+      req.onsuccess = () => { db = req.result; resolve(db); };
+      req.onerror = () => reject(req.error);
+      req.onblocked = () => reject(new Error('Database blocked by another tab'));
+    });
+  }
+
+  function run(store, mode, fn) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(store, mode);
+      const req = fn(tx.objectStore(store));
+      tx.oncomplete = () => resolve(req ? req.result : undefined);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+    });
+  }
+
+  const onErr = (e) => {
+    console.error(e);
+    if (typeof toast === 'function') toast('Could not save: ' + (e && e.message || e) + '. Storage may be full.', { tone: 'bad', timeout: 8000 });
+  };
+
+  return {
+    open,
+    all: (s) => run(s, 'readonly', (os) => os.getAll()),
+    keys: (s) => run(s, 'readonly', (os) => os.getAllKeys()),
+    get: (s, id) => run(s, 'readonly', (os) => os.get(id)),
+    put: (s, rec) => run(s, 'readwrite', (os) => os.put(rec)).catch(onErr),
+    del: (s, id) => run(s, 'readwrite', (os) => os.delete(id)).catch(onErr),
+  };
+})();
+
+/* Uploaded files: blobs stored in IndexedDB, object URLs cached for display. */
+const Files = (() => {
+  const urls = new Map();
+  const metaCache = new Map();
+
+  async function add(file) {
+    const rec = { id: U.uid(), name: file.name || 'file', type: file.type || '', size: file.size, blob: file, added: Date.now() };
+    await DB.put('files', rec);
+    metaCache.set(rec.id, { name: rec.name, type: rec.type, size: rec.size });
+    return rec;
+  }
+  async function get(id) { return id ? DB.get('files', id) : null; }
+  async function url(id) {
+    if (!id) return null;
+    if (urls.has(id)) return urls.get(id);
+    const rec = await get(id);
+    if (!rec) return null;
+    const u = URL.createObjectURL(rec.blob);
+    urls.set(id, u);
+    metaCache.set(id, { name: rec.name, type: rec.type, size: rec.size });
+    return u;
+  }
+  async function meta(id) {
+    if (metaCache.has(id)) return metaCache.get(id);
+    const rec = await get(id);
+    if (!rec) return null;
+    const m = { name: rec.name, type: rec.type, size: rec.size };
+    metaCache.set(id, m);
+    return m;
+  }
+  async function open(id) {
+    const u = await url(id); const m = await meta(id);
+    if (!u) return toast('File not found', { tone: 'bad' });
+    if (m && /^(image|video|audio)\/|pdf|text\//.test(m.type)) window.open(u, '_blank');
+    else U.download(m ? m.name : 'file', (await get(id)).blob);
+  }
+  async function download(id) { const r = await get(id); if (r) U.download(r.name, r.blob); }
+
+  /* Fill <img data-file> / [data-filemeta] placeholders inside a node. */
+  function hydrate(root) {
+    for (const img of root.querySelectorAll('img[data-file]')) {
+      const id = img.dataset.file;
+      if (urls.has(id)) img.src = urls.get(id);
+      else url(id).then((u) => { if (u) img.src = u; });
+    }
+    for (const n of root.querySelectorAll('[data-filemeta]')) {
+      meta(n.dataset.filemeta).then((m) => {
+        if (!m) { n.textContent = 'missing file'; return; }
+        n.innerHTML = `<b>${U.esc(m.name)}</b><span class="muted"> · ${U.fmtBytes(m.size)}</span>`;
+      });
+    }
+    for (const n of root.querySelectorAll('[data-fileicon]')) {
+      meta(n.dataset.fileicon).then((m) => { if (m) n.textContent = iconFor(m.name, m.type); });
+    }
+  }
+
+  /* Delete blobs no card references any more (runs at startup). */
+  async function gc(referenced) {
+    const keys = await DB.keys('files');
+    for (const k of keys) if (!referenced.has(k)) await DB.del('files', k);
+  }
+
+  function isImage(file) { return /^image\//.test(file.type || ''); }
+  function iconFor(name = '', type = '') {
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    if (/pdf/.test(type) || ext === 'pdf') return '📕';
+    if (/sheet|excel|csv/.test(type) || ['xls', 'xlsx', 'csv', 'xlsm'].includes(ext)) return '📊';
+    if (/word/.test(type) || ['doc', 'docx'].includes(ext)) return '📘';
+    if (['ppt', 'pptx'].includes(ext)) return '📙';
+    if (['dwg', 'dxf', 'step', 'stp', 'igs', 'iges', 'sldprt', 'sldasm', 'stl', 'x_t'].includes(ext)) return '📐';
+    if (/^image\//.test(type)) return '🖼️';
+    if (/^video\//.test(type)) return '🎞️';
+    if (['zip', '7z', 'rar'].includes(ext)) return '🗜️';
+    return '📄';
+  }
+
+  return { add, get, url, meta, open, download, hydrate, gc, isImage, iconFor };
+})();
