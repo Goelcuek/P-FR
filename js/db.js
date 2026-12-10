@@ -115,13 +115,13 @@ const Files = (() => {
     }
   }
 
-  /* Delete blobs no card references any more (runs at startup). */
+  /* Forget files no card references any more (runs at startup); on disk they move to "P-FR deleted". */
   async function gc(referenced) {
     const keys = await DB.keys('files');
     for (const k of keys) {
       if (referenced.has(k)) continue;
       const rec = await DB.get('files', k);
-      if (rec && rec.disk) await Disk.removeFile(rec.disk);
+      if (rec && rec.disk) await Disk.trash(rec.disk).catch(() => {});   // the file goes to "P-FR deleted", never destroyed
       await DB.del('files', k);
     }
   }

@@ -590,6 +590,18 @@ namespace PFR
             }
         }
 
+        // Start-up steps go into the same log, so a problem can be traced afterwards
+        public static void Note(string text)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(DefaultConfigPath());
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(Path.Combine(dir, "companion.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + text + "\r\n", Encoding.UTF8);
+            }
+            catch { }
+        }
+
         public static void Log(Exception e)
         {
             try

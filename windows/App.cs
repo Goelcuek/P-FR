@@ -11,10 +11,8 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
-#if !NOWEBVIEW
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.WinForms;
-#endif
+using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace PFR
 {
@@ -26,14 +24,38 @@ namespace PFR
         [STAThread]
         static void Main()
         {
+            Server.Note("P-FR.exe started (" + (Environment.Is64BitProcess ? "64" : "32") + "-bit, .NET " + Environment.Version + ", Windows " + Environment.OSVersion.Version + ")");
+            AppDomain.CurrentDomain.UnhandledException += delegate (object s, UnhandledExceptionEventArgs e)
+            {
+                Exception ex = e.ExceptionObject as Exception;
+                if (ex != null) Server.Log(ex);
+                MessageBox.Show("P-FR stopped because of an error:\n\n" + (ex != null ? ex.Message : "") + "\n\nDetails are in %APPDATA%\\P-FR\\companion.log", "P-FR", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            };
+            // The WebView2 parts are in windows\lib next to P-FR.exe
+            AppDomain.CurrentDomain.AssemblyResolve += delegate (object s, ResolveEventArgs a)
+            {
+                string file = Path.Combine(Path.Combine(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "windows"), "lib"), new AssemblyName(a.Name).Name + ".dll");
+                return File.Exists(file) ? Assembly.LoadFrom(file) : null;
+            };
+            try { Run(); }
+            catch (Exception e)
+            {
+                Server.Log(e);
+                MessageBox.Show("P-FR could not start:\n\n" + e.Message + "\n\nDetails are in %APPDATA%\\P-FR\\companion.log", "P-FR", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        static void Run()
+        {
             bool created;
             using (Mutex m = new Mutex(true, "Local\\P-FR-app", out created))
             {
                 if (!created)
                 {
                     // Already running: bring its window to the front
+                    Server.Note("Already running: asking the other P-FR.exe to show its window");
                     if (Server.ActivateRunning()) return;
-                    if (!m.WaitOne(5000)) { MessageBox.Show("P-FR is already running.", "P-FR"); return; }
+                    if (!m.WaitOne(5000)) { MessageBox.Show("P-FR is already running, but its window does not respond.\n\nEnd P-FR.exe in Task Manager and start it again.", "P-FR"); return; }
                 }
                 try
                 {
@@ -62,9 +84,7 @@ namespace PFR
         DateTime closeAsked = DateTime.MinValue;
         Process browser;
         System.Windows.Forms.Timer watch;
-#if !NOWEBVIEW
-        WebView2 web;
-#endif
+        object web;      // WebPart (Web.cs) when the built-in window runs
 
         public MainForm()
         {
@@ -82,6 +102,7 @@ namespace PFR
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            Server.Note("Window shown, server at " + server.Url);
 #if NOWEBVIEW
             StartBrowserMode();
 #else
@@ -124,7 +145,7 @@ namespace PFR
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
 #if !NOWEBVIEW
-            if (!closeOk && !browserMode && web != null && web.CoreWebView2 != null && e.CloseReason == CloseReason.UserClosing)
+            if (!closeOk && !browserMode && web != null && WebReady() && e.CloseReason == CloseReason.UserClosing)
             {
                 // Let the page save first and warn about copies still running; it answers with "quit".
                 // A second click after a few seconds closes in any case.
@@ -146,7 +167,7 @@ namespace PFR
         {
             try
             {
-                string r = await web.CoreWebView2.ExecuteScriptAsync("window.PFR_closing ? (window.PFR_closing(), 'ok') : 'none'");
+                string r = await WebAskClose();
                 if (r != "\"ok\"") { closeOk = true; Close(); return; }
                 // The page shows a question if needed; asking again later starts over
                 System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
@@ -164,90 +185,38 @@ namespace PFR
             Application.Exit();
         }
 
-        // ------------------------------------------------------------ WebView2
+        // ------------------------------------------------------------ WebView2 (in Web.cs)
 #if !NOWEBVIEW
-        async void StartWebView()
+        // Kept in its own class and only touched inside try: if the WebView2 files cannot be loaded,
+        // P-FR still starts and uses an Edge window instead.
+        void StartWebView()
         {
-            try
-            {
-                string arch = (Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE") ?? "AMD64").ToUpperInvariant();
-                string folder = arch == "ARM64" ? "win-arm64" : arch == "X86" ? "win-x86" : "win-x64";
-                string loader = Path.Combine(appDir, "windows", "lib", "runtimes", folder, "native");
-                if (Directory.Exists(loader)) CoreWebView2Environment.SetLoaderDllFolderPath(loader);
-                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(dataDir, "WebView2"));
-                web = new WebView2();
-                web.Dock = DockStyle.Fill;
-                web.DefaultBackgroundColor = BackColor;
-                Controls.Add(web);
-                await web.EnsureCoreWebView2Async(env);
-            }
-            catch (Exception ex)
-            {
-                // WebView2 missing or blocked: use an Edge/Chrome app window instead
-                Server.Log(ex);
-                if (web != null) { Controls.Remove(web); web.Dispose(); web = null; }
-                StartBrowserMode();
-                return;
-            }
-            CoreWebView2 cw = web.CoreWebView2;
-            cw.Settings.IsStatusBarEnabled = false;
-            cw.Settings.IsZoomControlEnabled = false;      // Ctrl+wheel zooms the canvas, not the page
-            cw.Settings.IsGeneralAutofillEnabled = false;
-            cw.Settings.IsPasswordAutosaveEnabled = false;
-            cw.DocumentTitleChanged += delegate { Text = string.IsNullOrEmpty(cw.DocumentTitle) ? "P-FR" : cw.DocumentTitle; };
-            cw.WebMessageReceived += OnWebMessage;
-            cw.NewWindowRequested += delegate (object s, CoreWebView2NewWindowRequestedEventArgs a)
-            {
-                // Web links open in the normal browser; the app's own windows (print, previews) stay here
-                Uri u;
-                if (Uri.TryCreate(a.Uri, UriKind.Absolute, out u) && (u.Scheme == "http" || u.Scheme == "https") && !a.Uri.StartsWith(server.Url))
-                {
-                    a.Handled = true;
-                    try { Process.Start(new ProcessStartInfo(a.Uri) { UseShellExecute = true }); } catch { }
-                }
-            };
-            cw.NavigationStarting += delegate (object s, CoreWebView2NavigationStartingEventArgs a)
-            {
-                // The window only ever shows the app
-                if (!a.Uri.StartsWith(server.Url) && !a.Uri.StartsWith("about:") && !a.Uri.StartsWith("blob:") && !a.Uri.StartsWith("data:"))
-                {
-                    a.Cancel = true;
-                    Uri u;
-                    if (Uri.TryCreate(a.Uri, UriKind.Absolute, out u) && (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto"))
-                        try { Process.Start(new ProcessStartInfo(a.Uri) { UseShellExecute = true }); } catch { }
-                }
-            };
-            cw.PermissionRequested += delegate (object s, CoreWebView2PermissionRequestedEventArgs a)
-            {
-                if (a.PermissionKind == CoreWebView2PermissionKind.Notifications || a.PermissionKind == CoreWebView2PermissionKind.ClipboardRead)
-                    a.State = CoreWebView2PermissionState.Allow;
-            };
-            cw.Navigate(server.Url);
+            try { StartWebViewCore(); }
+            catch (Exception ex) { WebFailed(ex); }
         }
-
-        // The page asks for the real paths of dropped files and folders
-        void OnWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        void StartWebViewCore()
         {
-            try
-            {
-                Dictionary<string, object> m = json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson);
-                object op, id;
-                if (m == null || !m.TryGetValue("op", out op) || (string)op != "paths" || !m.TryGetValue("id", out id)) return;
-                List<string> paths = new List<string>();
-                IReadOnlyList<object> objs = e.AdditionalObjects;
-                if (objs != null)
-                    foreach (object o in objs)
-                    {
-                        CoreWebView2File f = o as CoreWebView2File;
-                        paths.Add(f != null ? f.Path : null);
-                    }
-                Dictionary<string, object> reply = new Dictionary<string, object>();
-                reply["id"] = id; reply["paths"] = paths;
-                web.CoreWebView2.PostWebMessageAsJson(json.Serialize(reply));
-            }
-            catch (Exception ex) { Server.Log(ex); }
+            WebPart w = new WebPart(this, server.Url, appDir, dataDir);
+            web = w;
+            w.Start();
         }
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        bool WebReady() { return ((WebPart)web).Ready; }
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        System.Threading.Tasks.Task<string> WebAskClose() { return ((WebPart)web).AskClose(); }
 #endif
+
+        public void WebFailed(Exception ex)
+        {
+            // WebView2 missing or blocked: use an Edge/Chrome app window instead
+            Server.Log(ex);
+            web = null;
+            foreach (Control c in Controls) c.Dispose();
+            Controls.Clear();
+            MessageBox.Show(this, "The built-in window (Microsoft Edge WebView2) could not start:\n\n" + ex.Message + "\n\nP-FR opens in an Edge window instead.", "P-FR", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            StartBrowserMode();
+        }
 
         // ------------------------------------------------------------ fallback: Edge / Chrome app window
         static string FindBrowser()
@@ -288,12 +257,17 @@ namespace PFR
             string exe = FindBrowser();
             try
             {
+                Server.Note("Opening the app in " + (exe ?? "the default browser"));
                 if (exe == null) { Process.Start(new ProcessStartInfo(server.Url) { UseShellExecute = true }); return; }
                 // Its own browser profile: the window is a separate process P-FR can follow
                 string args = "--app=" + server.Url + " --user-data-dir=\"" + Path.Combine(dataDir, "Browser") + "\" --no-first-run --no-default-browser-check";
                 browser = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false });
             }
-            catch (Exception e) { Server.Log(e); MessageBox.Show("P-FR could not open its window: " + e.Message, "P-FR"); }
+            catch (Exception e)
+            {
+                Server.Log(e);
+                MessageBox.Show("P-FR could not open its window: " + e.Message + "\n\nYou can open it yourself in Edge or Chrome:\n" + server.Url, "P-FR");
+            }
         }
 
         // ------------------------------------------------------------ IHost (called from the server's threads)

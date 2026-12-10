@@ -11,7 +11,7 @@ if not exist "%CSC%" (
 )
 set "REFS=/r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.IO.Compression.dll"
 echo Building P-FR.exe ...
-"%CSC%" /nologo /target:winexe /optimize+ /out:P-FR.exe /win32icon:windows\P-FR.ico %REFS% /r:windows\lib\Microsoft.Web.WebView2.Core.dll /r:windows\lib\Microsoft.Web.WebView2.WinForms.dll windows\Server.cs windows\App.cs
+"%CSC%" /nologo /target:winexe /optimize+ /out:P-FR.exe /win32icon:windows\P-FR.ico %REFS% /r:windows\lib\Microsoft.Web.WebView2.Core.dll /r:windows\lib\Microsoft.Web.WebView2.WinForms.dll windows\Server.cs windows\App.cs windows\Web.cs
 if errorlevel 1 (
   echo.
   echo The version with its own window could not be built. Building the version that uses an Edge window instead...
