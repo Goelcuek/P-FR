@@ -8,12 +8,12 @@ const TEMPLATES = (() => {
 
   return {
     blank: {
-      name: 'Blank canvas', icon: '◻', desc: 'Empty board. Build it your way.',
+      name: 'Blank canvas', desc: 'Empty board. Build it your way.',
       build: () => ({ items: [], edges: [] }),
     },
 
     npi: {
-      name: 'New product launch (APQP)', icon: '🚀', desc: '5 gates with deliverables, launch KPIs, issue and risk zones.',
+      name: 'New product launch (APQP)', desc: '5 gates with deliverables, launch KPIs, issue and risk zones.',
       build: () => {
         const gates = [
           ['Gate 1 · Plan & define', 'Concept / plan', 14, cl('Customer requirements & CSR reviewed', 'Feasibility commitment signed', 'Preliminary BOM & process flow', 'Team & RACI defined', 'Master timing plan approved')],
@@ -40,7 +40,7 @@ const TEMPLATES = (() => {
     },
 
     eightD: {
-      name: '8D problem solving', icon: '🔍', desc: 'Customer complaint or NCR from containment through closure.',
+      name: '8D problem solving', desc: 'Customer complaint or NCR from containment through closure.',
       build: () => ({
         items: [
           { ref: 'f1', type: 'frame', title: 'D3 · Containment', x: 380, y: 0, w: 600, h: 360, color: 'red' },
@@ -62,7 +62,7 @@ const TEMPLATES = (() => {
     },
 
     kaizen: {
-      name: 'Kaizen / CI event', icon: '⚙', desc: 'Current vs future state, waste hunt, 5S, action plan.',
+      name: 'Kaizen / CI event', desc: 'Current vs future state, waste hunt, 5S, action plan.',
       build: () => ({
         items: [
           { ref: 'obj', type: 'objective', title: 'Reduce cycle time on Line 1 by 15 %', x: 0, y: 0, due: D(30) },
@@ -85,7 +85,7 @@ const TEMPLATES = (() => {
     },
 
     equipment: {
-      name: 'Equipment install & commissioning', icon: '🏭', desc: 'PO → FAT → install → SAT → production release.',
+      name: 'Equipment install & commissioning', desc: 'PO → FAT → install → SAT → production release.',
       build: () => {
         const ms = [['PO placed', 0, 'Done'], ['FAT at supplier', 45], ['Shipment & rigging', 60], ['Installation complete', 75], ['SAT / acceptance', 85], ['Production release', 100]];
         const items = ms.map(([title, d, status], i) => ({ ref: 'm' + i, type: 'milestone', title, due: D(d), status: status || 'Planned', x: i * 290, y: 0 }));
@@ -105,7 +105,7 @@ const TEMPLATES = (() => {
     },
 
     tier: {
-      name: 'Daily tier board (SQDCP)', icon: '📋', desc: 'Safety, Quality, Delivery, Cost, People: KPI + log per pillar.',
+      name: 'Daily tier board (SQDCP)', desc: 'Safety, Quality, Delivery, Cost, People: KPI + log per pillar.',
       build: () => {
         const pillars = [
           ['Safety', 'green', 'Days without lost-time accident', 'days', 365, 'higher'],

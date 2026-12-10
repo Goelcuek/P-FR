@@ -3,7 +3,7 @@
 
 const Store = (() => {
   const data = { boards: new Map(), items: new Map(), edges: new Map() };
-  let meta = { id: 'ui', theme: 'dark', lastBoard: null, view: 'canvas', snap: true, minimap: true, actions: {} };
+  let meta = { id: 'ui', theme: 'light', lastBoard: null, view: 'canvas', snap: true, minimap: true, actions: {} };
   const listeners = [];
   const undoStack = [], redoStack = [];
   let pending = null;

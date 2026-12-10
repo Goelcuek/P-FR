@@ -211,7 +211,7 @@ const Inspector = (() => {
     const d = wrapField(`${label}${p.total ? ` · ${p.done}/${p.total}` : ''}`, '<ul class="ed-check"></ul><div class="row"><input type="text" class="inp" data-fk="cl-new" placeholder="Add item and press Enter"><button class="btn sm" type="button">Add</button></div>');
     const ul = d.querySelector('ul');
     list.forEach((c, i) => {
-      const li = U.el(`<li class="${c.done ? 'done' : ''}" draggable="true"><span class="grip">⋮⋮</span><input type="checkbox" ${c.done ? 'checked' : ''}><input type="text" class="inp flat" data-fk="cl-${c.id}" value="${esc(c.text)}"><button class="x" title="Remove">×</button></li>`);
+      const li = U.el(`<li class="${c.done ? 'done' : ''}" draggable="true"><span class="grip"></span><input type="checkbox" ${c.done ? 'checked' : ''}><input type="text" class="inp flat" data-fk="cl-${c.id}" value="${esc(c.text)}"><button class="x" title="Remove">×</button></li>`);
       li.querySelector('input[type=checkbox]').onchange = (e) => updFull({ checklist: list.map((x, j) => (j === i ? { ...x, done: e.target.checked } : x)) }, 'Check');
       li.querySelector('input[type=text]').oninput = (e) => upd({ checklist: Store.item(it.id).checklist.map((x) => (x.id === c.id ? { ...x, text: e.target.value } : x)) }, 'cl-' + c.id);
       li.querySelector('input[type=text]').onkeydown = (e) => {
@@ -329,13 +329,13 @@ const Inspector = (() => {
 
   function attachEl(it, label) {
     const ids = it.attachments || [];
-    const d = wrapField(label, `<ul class="att">${ids.map((id) => `<li data-id="${esc(id)}"><img data-file="${esc(id)}" class="att-thumb" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'att-ico',textContent:'📄'}))"><span class="att-name" data-filemeta="${esc(id)}">…</span><button class="btn xs ghost" data-a="open">Open</button><button class="btn xs ghost" data-a="dl">⤓</button><button class="x" data-a="rm" title="Remove">×</button></li>`).join('')}</ul><button class="btn sm" type="button" data-a="add">＋ Attach files</button><span class="hint">or drop files on this panel</span>`);
+    const d = wrapField(label, `<ul class="att">${ids.map((id) => `<li data-id="${esc(id)}"><img data-file="${esc(id)}" class="att-thumb" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ext',textContent:'FILE'}))"><span class="att-name" data-filemeta="${esc(id)}">…</span><button class="btn xs ghost" data-a="open">Open</button><button class="btn xs ghost" data-a="dl">⤓</button><button class="x" data-a="rm" title="Remove">×</button></li>`).join('')}</ul><button class="btn sm" type="button" data-a="add">Attach files</button><span class="hint">or drop files on this panel</span>`);
     d.querySelectorAll('li').forEach((li) => {
       const id = li.dataset.id;
       li.querySelector('[data-a=open]').onclick = () => Files.open(id);
       li.querySelector('[data-a=dl]').onclick = () => Files.download(id);
       li.querySelector('[data-a=rm]').onclick = () => updFull({ attachments: (Store.item(it.id).attachments || []).filter((x) => x !== id) }, 'Remove attachment');
-      Files.meta(id).then((m) => { if (m && !/^image\//.test(m.type)) { const img = li.querySelector('img'); if (img) img.replaceWith(Object.assign(document.createElement('span'), { className: 'att-ico', textContent: Files.iconFor(m.name, m.type) })); } });
+      Files.meta(id).then((m) => { if (m && !/^image\//.test(m.type)) { const img = li.querySelector('img'); if (img) img.replaceWith(Object.assign(document.createElement('span'), { className: 'ext', textContent: Files.iconFor(m.name, m.type) })); } });
     });
     d.querySelector('[data-a=add]').onclick = () => App.attachTo(it.id);
     return d;
@@ -344,7 +344,7 @@ const Inspector = (() => {
   function fileslotEl(it) {
     const isImg = it.type === 'image';
     const d = wrapField(isImg ? 'Image' : 'File', it.fileId
-      ? `${isImg ? `<img data-file="${esc(it.fileId)}" class="slot-img" alt="">` : `<div class="slot-file"><span class="file-ico" data-fileicon="${esc(it.fileId)}">📄</span><span data-filemeta="${esc(it.fileId)}">…</span></div>`}
+      ? `${isImg ? `<img data-file="${esc(it.fileId)}" class="slot-img" alt="">` : `<div class="slot-file"><span class="ext" data-fileicon="${esc(it.fileId)}">FILE</span><span data-filemeta="${esc(it.fileId)}">…</span></div>`}
          <div class="row"><button class="btn sm" data-a="open">${isImg ? 'View full size' : 'Open'}</button><button class="btn sm" data-a="dl">Download</button><button class="btn sm ghost" data-a="rep">Replace…</button></div>`
       : `<button class="btn" data-a="rep">Choose ${isImg ? 'an image' : 'a file'}…</button>`);
     const q = (a) => d.querySelector(`[data-a=${a}]`);
@@ -357,13 +357,13 @@ const Inspector = (() => {
   function linksEl(it) {
     const edges = Store.edgesOf(it.boardId).filter((e) => e.from === it.id || e.to === it.id);
     const others = Store.itemsOf(it.boardId).filter((x) => x.id !== it.id && x.type !== 'frame' && !edges.some((e) => e.from === x.id || e.to === x.id));
-    const nm = (x) => `${TYPES[x.type].icon} ${x.title || 'Untitled ' + TYPES[x.type].label}`;
+    const nm = (x) => `${x.title || 'Untitled ' + TYPES[x.type].label} (${TYPES[x.type].label})`;
     const d = U.el(`<div class="fld" id="inspLinks"><label>Linked cards (${edges.length})</label>
       <ul class="links">${edges.map((e) => {
         const out = e.from === it.id; const o = Store.item(out ? e.to : e.from); if (!o) return '';
         return `<li data-go="${esc(o.id)}"><span class="dir">${out ? '→' : '←'}</span><span class="nm">${esc(nm(o))}</span>${e.label ? `<span class="chip">${esc(e.label)}</span>` : ''}${Rules.isActionable(o) ? Cards.pill(Rules.statusOf(o), false) : ''}<button class="x" data-rm="${esc(e.id)}" title="Unlink">×</button></li>`;
       }).join('')}</ul>
-      ${others.length ? `<select class="inp sm"><option value="">＋ Link to another card…</option>${others.sort((a, b) => (a.title || '').localeCompare(b.title || '')).map((x) => `<option value="${esc(x.id)}">${esc(nm(x))}</option>`).join('')}</select>` : ''}
+      ${others.length ? `<select class="inp sm"><option value="">Link to another card…</option>${others.sort((a, b) => (a.title || '').localeCompare(b.title || '')).map((x) => `<option value="${esc(x.id)}">${esc(nm(x))}</option>`).join('')}</select>` : ''}
       <div class="hint">Tip: drag the dot on a card's right edge onto another card.</div></div>`);
     d.querySelectorAll('[data-go]').forEach((li) => { li.onclick = (e) => { if (e.target.closest('.x')) return; App.focusItem(li.dataset.go); }; });
     d.querySelectorAll('[data-rm]').forEach((b) => { b.onclick = () => Store.remove('edges', b.dataset.rm); });
@@ -375,7 +375,7 @@ const Inspector = (() => {
   function footEl(it) {
     const d = U.el(`<div class="insp-foot">
       <div class="muted small">Created ${esc(U.fmtDT(it.created))} · updated ${esc(U.ago(it.updated))}${it.doneAt ? ` · completed ${esc(U.fmtDT(it.doneAt))}` : ''}</div>
-      <div class="row">${Rules.isActionable(it) ? `<button class="btn sm ${Rules.isDone(it) ? '' : 'primary'}" data-a="done">${Rules.isDone(it) ? 'Reopen' : '✓ Mark done'}</button>` : ''}
+      <div class="row">${Rules.isActionable(it) ? `<button class="btn sm ${Rules.isDone(it) ? '' : 'primary'}" data-a="done">${Rules.isDone(it) ? 'Reopen' : 'Mark done'}</button>` : ''}
       <button class="btn sm" data-a="dup">Duplicate</button><button class="btn sm" data-a="find">Find on canvas</button><span class="spacer"></span><button class="btn sm danger" data-a="del">Delete</button></div></div>`);
     const q = (a) => d.querySelector(`[data-a=${a}]`);
     if (q('done')) q('done').onclick = () => updFull(Rules.donePatch(it, !Rules.isDone(it)));
@@ -387,19 +387,19 @@ const Inspector = (() => {
 
   function renderMulti() {
     const items = multi.map(Store.item).filter(Boolean);
-    U.$('#inspTitle').innerHTML = `<span class="ico">▦</span><span>${items.length} cards selected</span>`;
+    U.$('#inspTitle').innerHTML = `<span>${items.length} cards selected</span>`;
     const counts = {};
     items.forEach((i) => { counts[i.type] = (counts[i.type] || 0) + 1; });
     body.innerHTML = '';
     const d = U.el(`<div>
-      <div class="fld"><label>Selection</label><div class="chips">${Object.entries(counts).map(([t, n]) => `<span class="chip">${TYPES[t].icon} ${n} ${esc(TYPES[t].label)}</span>`).join('')}</div></div>
+      <div class="fld"><label>Selection</label><div class="chips">${Object.entries(counts).map(([t, n]) => `<span class="chip">${n} × ${esc(TYPES[t].label)}</span>`).join('')}</div></div>
       <div class="fld"><label>Arrange</label><div class="row wrap">
-        <button class="btn sm" data-al="left">⇤ Align left</button><button class="btn sm" data-al="top">⤒ Align top</button>
-        <button class="btn sm" data-al="row">⇹ In a row</button><button class="btn sm" data-al="col">⇳ In a column</button><button class="btn sm" data-al="grid">▦ Grid</button></div></div>
+        <button class="btn sm" data-al="left">Align left</button><button class="btn sm" data-al="top">Align top</button>
+        <button class="btn sm" data-al="row">In a row</button><button class="btn sm" data-al="col">In a column</button><button class="btn sm" data-al="grid">Grid</button></div></div>
       <div class="fld"><label>Set owner for all</label><div class="row"><input class="inp" list="ownersList" placeholder="Name"><button class="btn sm" data-a="owner">Apply</button></div></div>
       <div class="fld"><label>Set due date for all</label><div class="row"><input type="date" class="inp" data-fk="mdue"><button class="btn sm" data-a="due">Apply</button></div></div>
       <div class="fld"><label>Add tag to all</label><div class="row"><input class="inp" data-fk="mtag" placeholder="tag"><button class="btn sm" data-a="tag">Apply</button></div></div>
-      <div class="row wrap"><button class="btn sm primary" data-a="done">✓ Mark all done</button><button class="btn sm" data-a="dup">Duplicate</button><button class="btn sm" data-a="front">Bring to front</button><button class="btn sm danger" data-a="del">Delete all</button></div>
+      <div class="row wrap"><button class="btn sm primary" data-a="done">Mark all done</button><button class="btn sm" data-a="dup">Duplicate</button><button class="btn sm" data-a="front">Bring to front</button><button class="btn sm danger" data-a="del">Delete all</button></div>
     </div>`);
     d.querySelectorAll('[data-al]').forEach((b) => { b.onclick = () => Canvas.align(b.dataset.al); });
     const q = (a) => d.querySelector(`[data-a=${a}]`);

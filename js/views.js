@@ -51,7 +51,7 @@ const ActionsView = (() => {
   function prioCell(it) {
     if (it.type === 'issue') return `<span class="sev s-${(it.severity || '').toLowerCase()}">${esc(it.severity)}</span>`;
     if (it.type === 'risk') { const r = Rules.rpn(it); return `<span class="rpn-mini ${Rules.rpnTone(r)}">RPN ${r}</span>`; }
-    if (it.type === 'task') return `<span class="prio p-${(it.priority || 'medium').toLowerCase()}">▲ ${esc(it.priority)}</span>`;
+    if (it.type === 'task') return `<span class="prio p-${(it.priority || 'medium').toLowerCase()}">${esc(it.priority)}</span>`;
     return '';
   }
 
@@ -71,7 +71,7 @@ const ActionsView = (() => {
       const done = Rules.isDone(it);
       return `<tr data-id="${esc(it.id)}" class="${done ? 'done' : ''} ${Rules.isOverdue(it) ? 'overdue' : ''}">
         <td class="ck"><input type="checkbox" ${done ? 'checked' : ''} data-done="${esc(it.id)}" title="Mark done"></td>
-        <td><span class="tbadge" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon} ${esc(typeName(it))}</span></td>
+        <td><span class="tbadge" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}${esc(typeName(it))}</span></td>
         <td class="ttl">${esc(titleOf(it))}${it.type === 'checklist' || (it.checklist || []).length ? ` <span class="muted small">${Rules.checkProgress(it).done}/${Rules.checkProgress(it).total}</span>` : ''}${(it.tags || []).map((t) => ` <span class="chip tag">#${esc(t)}</span>`).join('')}</td>
         <td>${it.owner ? `${U.avatar(it.owner, 'xs')} ${esc(it.owner)}` : '<span class="muted">–</span>'}</td>
         <td class="due ${Rules.dueTone(it)}">${due ? `${esc(U.fmtDate(due))}<div class="small">${esc(done ? '' : U.rel(due))}</div>` : '<span class="muted">–</span>'}</td>
@@ -107,11 +107,11 @@ const ActionsView = (() => {
         <span class="spacer"></span>
         <span class="muted small">${total} items${overdue ? ` · <b class="bad-t">${overdue} overdue</b>` : ''}</span>
         <button class="btn sm" data-a="csv" title="Open in Excel">⤓ CSV</button>
-        <button class="btn sm primary" data-a="new">＋ New action</button>
+        <button class="btn sm primary" data-a="new">New action</button>
       </div>
       <div class="tbl-wrap"><table class="tbl">
         <thead><tr><th></th>${th('type', 'Type')}${th('title', 'What')}${th('owner', 'Who')}${th('due', 'When')}${th('status', 'Status')}${th('prio', 'Priority')}${showBoard ? th('board', 'Project') : ''}</tr></thead>
-        <tbody>${tbody || `<tr><td colspan="8" class="empty">Nothing here. ${st.status === 'overdue' ? 'No overdue items 🎉' : 'Add actions, issues or milestones on the canvas.'}</td></tr>`}</tbody>
+        <tbody>${tbody || `<tr><td colspan="8" class="empty">Nothing here. ${st.status === 'overdue' ? 'No overdue items.' : 'Add actions, issues or milestones on the canvas.'}</td></tr>`}</tbody>
       </table></div>`;
     bind(list);
   }
@@ -208,7 +208,7 @@ const TimelineView = (() => {
     for (const lane of LANES) {
       const li = dated.filter((it) => it.type === lane).sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
       if (!li.length) continue;
-      labels += `<div class="tl-lane" style="top:${y}px">${TYPES[lane].icon} ${esc(TYPES[lane].label)}s</div>`;
+      labels += `<div class="tl-lane" style="top:${y}px">${esc(TYPES[lane].label)}s</div>`;
       rowsHtml += `<div class="tl-lanebg" style="top:${y}px;width:${W}px"></div>`;
       y += 26;
       for (const it of li) {
@@ -274,7 +274,7 @@ const TimelineView = (() => {
         </div>
       </div>
       ${!dated.length ? '<div class="empty big">No dated items yet. Give milestones, actions or issues a due date and they appear here.</div>' : ''}
-      ${undated.length ? `<div class="tl-undated"><b>No date:</b> ${undated.map((it) => `<span class="chip link" data-id="${esc(it.id)}">${TYPES[it.type].icon} ${esc(titleOf(it))}</span>`).join(' ')}</div>` : ''}`;
+      ${undated.length ? `<div class="tl-undated"><b>No date:</b> ${undated.map((it) => `<span class="chip link" data-id="${esc(it.id)}">${esc(titleOf(it))}</span>`).join(' ')}</div>` : ''}`;
 
     const right = root.querySelector('.tl-right');
     const left = root.querySelector('.tl-left');
@@ -417,11 +417,11 @@ const DashView = (() => {
         <div class="dash-grid">
           <section class="panel">
             <h3>Milestones</h3>
-            ${m.ms.length ? `<ol class="ms-list">${m.ms.map((x) => { const p = Rules.checkProgress(x); return `<li class="${Rules.isDone(x) ? 'done' : ''} ${Rules.isOverdue(x) ? 'overdue' : ''}" data-id="${esc(x.id)}"><span class="dia ${tone(x.status)}">◆</span><div class="grow"><b>${esc(titleOf(x))}</b><div class="small muted">${esc(U.fmtDate(x.due, true))} · ${esc(Rules.isDone(x) ? 'done' : U.rel(x.due))}${x.owner ? ' · ' + esc(x.owner) : ''}</div>${p.total ? Cards.progressBar((p.done / p.total) * 100, p.done === p.total ? 'ok' : '') : ''}</div>${Cards.pill(x.status, false)}</li>`; }).join('')}</ol>` : '<div class="empty">No milestones yet</div>'}
+            ${m.ms.length ? `<ol class="ms-list">${m.ms.map((x) => { const p = Rules.checkProgress(x); return `<li class="${Rules.isDone(x) ? 'done' : ''} ${Rules.isOverdue(x) ? 'overdue' : ''}" data-id="${esc(x.id)}"><span class="dia ${tone(x.status)}"></span><div class="grow"><b>${esc(titleOf(x))}</b><div class="small muted">${esc(U.fmtDate(x.due, true))} · ${esc(Rules.isDone(x) ? 'done' : U.rel(x.due))}${x.owner ? ' · ' + esc(x.owner) : ''}</div>${p.total ? Cards.progressBar((p.done / p.total) * 100, p.done === p.total ? 'ok' : '') : ''}</div>${Cards.pill(x.status, false)}</li>`; }).join('')}</ol>` : '<div class="empty">No milestones yet</div>'}
           </section>
           <section class="panel">
             <h3>Overdue & due this week</h3>
-            ${[...m.overdue, ...m.week.filter((i) => !m.overdue.includes(i))].slice(0, 12).map((it) => `<div class="li-row ${Rules.isOverdue(it) ? 'overdue' : ''}" data-id="${esc(it.id)}"><span class="tbadge" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${esc(titleOf(it))}</span>${it.owner ? U.avatar(it.owner, 'xs') : ''}<span class="due ${Rules.dueTone(it)}">${esc(U.rel(Rules.due(it)))}</span></div>`).join('') || '<div class="empty">Nothing urgent 👍</div>'}
+            ${[...m.overdue, ...m.week.filter((i) => !m.overdue.includes(i))].slice(0, 12).map((it) => `<div class="li-row ${Rules.isOverdue(it) ? 'overdue' : ''}" data-id="${esc(it.id)}"><span class="tbadge" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${esc(titleOf(it))}</span>${it.owner ? U.avatar(it.owner, 'xs') : ''}<span class="due ${Rules.dueTone(it)}">${esc(U.rel(Rules.due(it)))}</span></div>`).join('') || '<div class="empty">Nothing overdue or due this week.</div>'}
           </section>
           <section class="panel">
             <h3>Open issues by severity</h3>
@@ -442,7 +442,7 @@ const DashView = (() => {
           </section>
           <section class="panel wide">
             <h3>Completed in the last 7 days</h3>
-            ${m.doneRecent.length ? m.doneRecent.sort((a, b2) => b2.doneAt - a.doneAt).map((it) => `<div class="li-row done" data-id="${esc(it.id)}"><span class="ok-t">✓</span><span class="grow">${esc(titleOf(it))}</span>${it.owner ? U.avatar(it.owner, 'xs') : ''}<span class="small muted">${esc(U.ago(it.doneAt))}</span></div>`).join('') : '<div class="empty">Nothing closed yet this week</div>'}
+            ${m.doneRecent.length ? m.doneRecent.sort((a, b2) => b2.doneAt - a.doneAt).map((it) => `<div class="li-row done" data-id="${esc(it.id)}"><span class="ok-t">${U.icon('check')}</span><span class="grow">${esc(titleOf(it))}</span>${it.owner ? U.avatar(it.owner, 'xs') : ''}<span class="small muted">${esc(U.ago(it.doneAt))}</span></div>`).join('') : '<div class="empty">Nothing closed yet this week</div>'}
           </section>
         </div>
       </div>`;
@@ -466,10 +466,10 @@ const DashView = (() => {
     root.querySelector('[data-a=rag]').onclick = (e) => {
       e.preventDefault();
       App.menu(e.clientX, e.clientY, [
-        { label: '● Automatic (from data)', fn: () => Store.update('boards', b.id, { rag: null }) },
-        { label: '🟢 Green: on track', fn: () => Store.update('boards', b.id, { rag: 'G' }) },
-        { label: '🟠 Amber: at risk', fn: () => Store.update('boards', b.id, { rag: 'A' }) },
-        { label: '🔴 Red: escalation needed', fn: () => Store.update('boards', b.id, { rag: 'R' }) },
+        { label: 'Automatic (from data)', fn: () => Store.update('boards', b.id, { rag: null }) },
+        { label: 'Green: on track', fn: () => Store.update('boards', b.id, { rag: 'G' }) },
+        { label: 'Amber: at risk', fn: () => Store.update('boards', b.id, { rag: 'A' }) },
+        { label: 'Red: escalation needed', fn: () => Store.update('boards', b.id, { rag: 'R' }) },
       ]);
     };
   }
@@ -490,10 +490,10 @@ const Report = (() => {
     const logs = items.filter((i) => i.type === 'log').flatMap((l) => (l.entries || []).map((e) => ({ ...e, log: l.title }))).filter((e) => Date.now() - e.t < 7 * 86400000).sort((a, b2) => b2.t - a.t).slice(0, 12);
     const byOwner = new Map();
     for (const it of m.open) { const o = it.owner || 'Unassigned'; if (!byOwner.has(o)) byOwner.set(o, []); byOwner.get(o).push(it); }
-    const row = (it) => `<tr class="${Rules.isOverdue(it) ? 'overdue' : ''}"><td>${esc(typeName(it))}</td><td>${esc(titleOf(it))}</td><td>${esc(it.owner || '')}</td><td>${esc(U.fmtDate(Rules.due(it)))}${Rules.isOverdue(it) ? ' ⚠' : ''}</td><td>${esc(Rules.statusOf(it))}</td></tr>`;
+    const row = (it) => `<tr class="${Rules.isOverdue(it) ? 'overdue' : ''}"><td>${esc(typeName(it))}</td><td>${esc(titleOf(it))}</td><td>${esc(it.owner || '')}</td><td>${esc(U.fmtDate(Rules.due(it)))}${Rules.isOverdue(it) ? ' (late)' : ''}</td><td>${esc(Rules.statusOf(it))}</td></tr>`;
 
     const html = `<div class="report">
-      <div class="rep-actions no-print"><button class="btn primary" data-a="print">🖨 Print / Save as PDF</button><button class="btn" data-a="copy">Copy as text</button><button class="btn ghost" data-a="close">Close</button></div>
+      <div class="rep-actions no-print"><button class="btn primary" data-a="print">Print / Save as PDF</button><button class="btn" data-a="copy">Copy as text</button><button class="btn ghost" data-a="close">Close</button></div>
       <header class="rep-head">
         <div><div class="rep-kicker">Project status report · ${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))} · Week ${TimelineView.isoWeek(new Date())}</div>
         <h1>${esc(b.name)}</h1><div>${[b.customer && 'Customer: ' + b.customer, b.partNo && 'Part / program: ' + b.partNo, b.sop && 'SOP: ' + U.fmtDate(b.sop, true), b.lead && 'Lead: ' + b.lead].filter(Boolean).map(esc).join(' · ')}</div></div>
@@ -512,7 +512,7 @@ const Report = (() => {
       ${m.risks.length ? `<h2>Top risks</h2><table><thead><tr><th>Risk</th><th>RPN</th><th>Mitigation</th><th>Owner</th></tr></thead><tbody>${m.risks.slice(0, 8).map((r) => `<tr><td>${esc(titleOf(r))}</td><td><b>${Rules.rpn(r)}</b></td><td class="small">${esc(U.plain(r.mitigation, 160))}</td><td>${esc(r.owner || '')}</td></tr>`).join('')}</tbody></table>` : ''}
       <h2>Open actions by owner</h2>
       ${byOwner.size ? `<table><thead><tr><th>Type</th><th>Action</th><th>Owner</th><th>Due</th><th>Status</th></tr></thead><tbody>${[...byOwner.entries()].sort((a, b2) => a[0].localeCompare(b2[0])).map(([, list]) => list.sort((a, b2) => (Rules.due(a) || '9').localeCompare(Rules.due(b2) || '9')).filter((i) => i.type !== 'milestone' && i.type !== 'issue').map(row).join('')).join('')}</tbody></table>` : '<p class="muted">None</p>'}
-      ${m.doneRecent.length ? `<h2>Completed this week</h2><ul>${m.doneRecent.map((i) => `<li>✓ ${esc(titleOf(i))}${i.owner ? ` (${esc(i.owner)})` : ''}</li>`).join('')}</ul>` : ''}
+      ${m.doneRecent.length ? `<h2>Completed this week</h2><ul>${m.doneRecent.map((i) => `<li>${esc(titleOf(i))}${i.owner ? ` (${esc(i.owner)})` : ''}</li>`).join('')}</ul>` : ''}
       ${logs.length ? `<h2>Log highlights (7 days)</h2><ul>${logs.map((e) => `<li><span class="small">${esc(U.fmtDT(e.t))} · ${esc(e.log || 'Log')}</span> ${e.who ? `<b>${esc(e.who)}:</b> ` : ''}${esc(U.plain(e.text, 200))}</li>`).join('')}</ul>` : ''}
       ${notes.length ? `<h2>Notes</h2>${notes.map((n) => `<div class="rep-note">${n.title ? `<b>${esc(n.title)}</b>` : ''}<div class="md">${U.md(n.body)}</div></div>`).join('')}` : ''}
       <footer class="small muted">Generated by P-FR Project Follow-up · ${esc(new Date().toLocaleString())}</footer>

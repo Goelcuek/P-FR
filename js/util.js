@@ -77,7 +77,7 @@ const U = {
   hue(str) { let h = 0; for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; },
   avatar(name, size) {
     if (!name) return '';
-    return `<span class="avatar${size ? ' ' + size : ''}" style="--h:${U.hue(name)}" title="${U.esc(name)}">${U.esc(U.initials(name))}</span>`;
+    return `<span class="avatar${size ? ' ' + size : ''}" title="${U.esc(name)}">${U.esc(U.initials(name))}</span>`;
   },
 
   /* Tiny markdown: headings, bold, italic, code, links, bullet + task lists. Input is escaped first. */
@@ -95,7 +95,7 @@ const U = {
       const li = l.match(/^\s*[-*]\s+(.*)$/);
       if (li) {
         if (!inList) { out += '<ul>'; inList = true; }
-        const t = li[1].replace(/^\[( |x)\]\s*/i, (m, x) => `<span class="mdchk">${x.trim() ? '☑' : '☐'}</span> `);
+        const t = li[1].replace(/^\[( |x)\]\s*/i, (m, x) => `<span class="mdchk${x.trim() ? ' on' : ''}"></span> `);
         out += `<li>${inline(t)}</li>`;
         continue;
       }

@@ -108,18 +108,7 @@ const Files = (() => {
   }
 
   function isImage(file) { return /^image\//.test(file.type || ''); }
-  function iconFor(name = '', type = '') {
-    const ext = (name.split('.').pop() || '').toLowerCase();
-    if (/pdf/.test(type) || ext === 'pdf') return '📕';
-    if (/sheet|excel|csv/.test(type) || ['xls', 'xlsx', 'csv', 'xlsm'].includes(ext)) return '📊';
-    if (/word/.test(type) || ['doc', 'docx'].includes(ext)) return '📘';
-    if (['ppt', 'pptx'].includes(ext)) return '📙';
-    if (['dwg', 'dxf', 'step', 'stp', 'igs', 'iges', 'sldprt', 'sldasm', 'stl', 'x_t'].includes(ext)) return '📐';
-    if (/^image\//.test(type)) return '🖼️';
-    if (/^video\//.test(type)) return '🎞️';
-    if (['zip', '7z', 'rar'].includes(ext)) return '🗜️';
-    return '📄';
-  }
+  const iconFor = (name, type) => U.extLabel(name, type);
 
   return { add, get, url, meta, open, download, hydrate, gc, isImage, iconFor };
 })();

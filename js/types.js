@@ -19,8 +19,8 @@ const TONE = {
 const tone = (s) => TONE[s] || 'neutral';
 
 const SWATCHES = {
-  yellow: '#fde68a', orange: '#fdba74', pink: '#f9a8d4', purple: '#c4b5fd',
-  blue: '#93c5fd', green: '#86efac', teal: '#5eead4', slate: '#cbd5e1', red: '#fca5a5', white: '#f8fafc',
+  yellow: '#e9dc9c', orange: '#e6c39c', pink: '#e2bcc4', purple: '#c9c2e0',
+  blue: '#b8cde2', green: '#bcd8c4', teal: '#b5d6d2', slate: '#cbd2db', red: '#e2b7b3', white: '#f4f5f7',
 };
 
 const SEVERITY = ['Minor', 'Major', 'Critical', 'Safety'];
@@ -30,85 +30,87 @@ function defaultRemindAt() { const d = new Date(); d.setDate(d.getDate() + 1); d
 
 const TYPES = {
   objective: {
-    label: 'Objective', icon: '🎯', color: '#8b5cf6', w: 280, key: 'o', desc: 'A goal with progress and health',
+    label: 'Objective', icon: '', color: '#5d63a3', w: 280, key: 'o', desc: 'A goal with progress and health',
     defaults: () => ({ status: 'On track', progress: 0, owner: '', due: '', body: '' }),
     fields: ['title', 'status', 'progress', 'owner', 'due', 'body', 'tags', 'attachments'],
   },
   milestone: {
-    label: 'Milestone', icon: '◆', color: '#f59e0b', w: 260, key: 'm', desc: 'Gate or key date with deliverables',
+    label: 'Milestone', icon: '', color: '#9a7420', w: 260, key: 'm', desc: 'Gate or key date with deliverables',
     defaults: () => ({ status: 'Planned', gate: '', due: U.addDays(U.todayStr(), 14), owner: '', body: '', checklist: [] }),
     fields: ['title', 'status', 'gate', 'due', 'owner', 'checklist', 'body', 'tags', 'attachments'],
     labels: { checklist: 'Deliverables / gate criteria' },
   },
   task: {
-    label: 'Action', icon: '✔', color: '#3b82f6', w: 260, key: 't', desc: 'Action item: who, what, by when',
+    label: 'Action', icon: '', color: '#3c6e9f', w: 260, key: 't', desc: 'Action item: who, what, by when',
     defaults: () => ({ status: 'Open', priority: 'Medium', owner: '', start: '', due: U.addDays(U.todayStr(), 7), body: '', checklist: [] }),
     fields: ['title', 'status', 'priority', 'owner', 'start', 'due', 'body', 'checklist', 'tags', 'attachments'],
     labels: { checklist: 'Sub-steps' },
   },
   reminder: {
-    label: 'Reminder', icon: '⏰', color: '#ec4899', w: 240, key: 'r', desc: 'Pops up and notifies you at a set time',
+    label: 'Reminder', icon: '', color: '#7d5a7d', w: 240, key: 'r', desc: 'Pops up and notifies you at a set time',
     defaults: () => ({ remindAt: defaultRemindAt(), repeat: 'none', done: false, body: '' }),
     fields: ['title', 'remindAt', 'repeat', 'done', 'body', 'tags'],
   },
   note: {
-    label: 'Note', icon: '✎', color: '#eab308', w: 240, key: 'n', desc: 'Sticky note (supports **bold**, - lists)',
+    label: 'Note', icon: '', color: '#7d7650', w: 240, key: 'n', desc: 'Free text (supports **bold**, - lists)',
     defaults: () => ({ body: '', color: 'yellow' }),
     fields: ['title', 'body', 'swatch', 'tags', 'attachments'],
     labels: { body: 'Text' },
   },
   issue: {
-    label: 'Issue / NCR', icon: '⚠', color: '#ef4444', w: 300, key: 'i', desc: 'Problem, non-conformance, 5-Why',
+    label: 'Issue / NCR', icon: '', color: '#b04040', w: 300, key: 'i', desc: 'Problem, non-conformance, 5-Why',
     defaults: () => ({ status: 'Open', severity: 'Major', partNo: '', qty: '', line: '', owner: '', due: U.addDays(U.todayStr(), 3), body: '', containment: '', whys: ['', '', '', '', ''], rootCause: '', action: '' }),
     fields: ['title', 'status', 'severity', 'owner', 'due', 'partNo', 'line', 'qty', 'body', 'containment', 'whys', 'rootCause', 'action', 'tags', 'attachments'],
     labels: { body: 'Problem description (what / where / when / how many)' },
   },
   risk: {
-    label: 'Risk', icon: '⛨', color: '#f97316', w: 260, key: 'x', desc: 'FMEA-style risk with RPN',
+    label: 'Risk', icon: '', color: '#b0652b', w: 260, key: 'x', desc: 'FMEA-style risk with RPN',
     defaults: () => ({ status: 'Open', sev: 5, occ: 5, det: 5, owner: '', due: '', body: '', mitigation: '' }),
     fields: ['title', 'status', 'rpn', 'owner', 'due', 'body', 'mitigation', 'tags', 'attachments'],
     labels: { body: 'Failure mode / effect' },
   },
   kpi: {
-    label: 'KPI', icon: '📈', color: '#10b981', w: 240, key: 'k', desc: 'Metric with target and trend',
+    label: 'KPI', icon: '', color: '#3d7d5c', w: 240, key: 'k', desc: 'Metric with target and trend',
     defaults: () => ({ value: null, target: null, unit: '%', better: 'higher', history: [], owner: '', body: '' }),
     fields: ['title', 'kpi', 'owner', 'body', 'tags'],
   },
   checklist: {
-    label: 'Checklist', icon: '☑', color: '#06b6d4', w: 260, key: 'c', desc: 'Audit, startup or gate checklist',
+    label: 'Checklist', icon: '', color: '#3a7480', w: 260, key: 'c', desc: 'Audit, startup or gate checklist',
     defaults: () => ({ checklist: [], owner: '', due: '' }),
     fields: ['title', 'owner', 'due', 'checklist', 'tags', 'attachments'],
   },
   log: {
-    label: 'Log', icon: '☰', color: '#64748b', w: 300, key: 'l', desc: 'Timestamped shift / gemba / meeting log',
+    label: 'Log', icon: '', color: '#5f6b7a', w: 300, key: 'l', desc: 'Timestamped shift / gemba / meeting log',
     defaults: () => ({ entries: [] }),
     fields: ['title', 'log', 'tags'],
   },
   part: {
-    label: 'Part / Order', icon: '📦', color: '#b45309', w: 260, key: 'p', desc: 'Part, tool or machine on order',
+    label: 'Part / Order', icon: '', color: '#7d6246', w: 260, key: 'p', desc: 'Part, tool or machine on order',
     defaults: () => ({ status: 'Ordered', partNo: '', supplier: '', po: '', qty: '', eta: U.addDays(U.todayStr(), 21), owner: '', body: '' }),
     fields: ['title', 'status', 'partNo', 'supplier', 'po', 'qty', 'eta', 'owner', 'body', 'tags', 'attachments'],
     labels: { qty: 'Quantity' },
   },
   file: {
-    label: 'File', icon: '📎', color: '#6366f1', w: 240, desc: 'Drawing, spec, report, spreadsheet…',
+    label: 'File', icon: '', color: '#5a6472', w: 240, desc: 'Drawing, spec, report, spreadsheet…',
     defaults: () => ({ fileId: null, body: '' }),
     fields: ['title', 'fileslot', 'body', 'tags'],
     labels: { body: 'Comment' },
   },
   image: {
-    label: 'Image', icon: '🖼', color: '#14b8a6', w: 320, h: 240, desc: 'Photo from the floor, defect, layout',
+    label: 'Image', icon: '', color: '#5a6472', w: 320, h: 240, desc: 'Photo from the floor, defect, layout',
     defaults: () => ({ fileId: null, body: '' }),
     fields: ['title', 'fileslot', 'body', 'tags'],
     labels: { body: 'Caption' },
   },
   frame: {
-    label: 'Zone', icon: '▭', color: '#94a3b8', w: 640, h: 420, key: 'z', desc: 'Area that groups cards (moves its contents)',
+    label: 'Zone', icon: '', color: '#8a94a3', w: 640, h: 420, key: 'z', desc: 'Area that groups cards (moves its contents)',
     defaults: () => ({ color: 'slate', body: '' }),
     fields: ['title', 'swatch', 'body'],
     labels: { body: 'Notes' },
   },
 };
+
+for (const k of Object.keys(TYPES)) TYPES[k].icon = U.icon(k);
 
 const DOCK_ORDER = ['objective', 'milestone', 'task', 'issue', 'risk', 'kpi', 'checklist', 'reminder', 'part', 'log', 'note', 'frame'];
 const ACTIONABLE = ['task', 'issue', 'milestone', 'reminder', 'risk', 'part', 'checklist', 'objective'];

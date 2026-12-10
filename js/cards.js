@@ -20,7 +20,7 @@ const Cards = (() => {
     if (it.owner) bits.push(`<span class="chip owner">${U.avatar(it.owner, 'xs')}${esc(it.owner)}</span>`);
     if (!['milestone', 'reminder', 'part'].includes(it.type)) { const dc = dueChip(it); if (dc) bits.push(dc); }
     for (const t of (it.tags || []).slice(0, 4)) bits.push(`<span class="chip tag">#${esc(t)}</span>`);
-    if ((it.attachments || []).length) bits.push(`<span class="chip">📎 ${it.attachments.length}</span>`);
+    if ((it.attachments || []).length) bits.push(`<span class="chip">${it.attachments.length} attached</span>`);
     return bits.length ? `<div class="c-meta">${bits.join('')}</div>` : '';
   }
 
@@ -35,7 +35,7 @@ const Cards = (() => {
     const p = Rules.checkProgress(it);
     let h = `<div class="c-check-head"><span>${p.done}/${p.total}</span>${progressBar(p.total ? (p.done / p.total) * 100 : 0, p.done === p.total ? 'ok' : '')}</div><ul class="c-check">`;
     c.slice(0, max).forEach((x, i) => {
-      h += `<li class="${x.done ? 'done' : ''}" data-act="check" data-i="${i}"><span class="box">${x.done ? '✓' : ''}</span><span>${esc(x.text)}</span></li>`;
+      h += `<li class="${x.done ? 'done' : ''}" data-act="check" data-i="${i}"><span class="box">${x.done ? U.icon('check') : ''}</span><span>${esc(x.text)}</span></li>`;
     });
     if (c.length > max) h += `<li class="more">+ ${c.length - max} more</li>`;
     return h + '</ul>';
@@ -102,19 +102,19 @@ const Cards = (() => {
         break;
       case 'milestone': {
         const d = it.due;
-        h += `<div class="ms-date ${Rules.dueTone(it)}"><span class="dia">◆</span><b>${d ? esc(U.fmtDate(d, true)) : 'No date'}</b><span class="rel">${d ? esc(done ? 'done' : U.rel(d)) : ''}</span></div>`;
+        h += `<div class="ms-date ${Rules.dueTone(it)}"><span class="dia">${U.icon('milestone')}</span><b>${d ? esc(U.fmtDate(d, true)) : 'No date'}</b><span class="rel">${d ? esc(done ? 'done' : U.rel(d)) : ''}</span></div>`;
         if (it.gate) h += `<div class="c-sub">${esc(it.gate)}</div>`;
         h += checklist(it, 6) + body(it, 100);
         break;
       }
       case 'task': {
         const pr = it.priority || 'Medium';
-        h += `<div class="c-sub"><span class="prio p-${pr.toLowerCase()}">▲ ${esc(pr)}</span>${it.start ? ` <span class="muted">from ${esc(U.fmtDate(it.start))}</span>` : ''}</div>`;
+        h += `<div class="c-sub"><span class="prio p-${pr.toLowerCase()}">${esc(pr)} priority</span>${it.start ? ` <span class="muted">from ${esc(U.fmtDate(it.start))}</span>` : ''}</div>`;
         h += body(it, 120) + checklist(it, 5);
         break;
       }
       case 'reminder':
-        h += `<div class="rem-time ${Rules.isOverdue(it) ? 'bad' : ''}">${it.remindAt ? esc(U.fmtDT(it.remindAt)) : 'No time set'}${it.repeat && it.repeat !== 'none' ? ` <span class="chip">↻ ${esc(it.repeat)}</span>` : ''}</div>` + body(it, 100);
+        h += `<div class="rem-time ${Rules.isOverdue(it) ? 'bad' : ''}">${it.remindAt ? esc(U.fmtDT(it.remindAt)) : 'No time set'}${it.repeat && it.repeat !== 'none' ? ` <span class="chip">repeats ${esc(it.repeat)}</span>` : ''}</div>` + body(it, 100);
         if (!it.done) h += `<button class="btn xs" data-act="done">Mark done</button>`;
         break;
       case 'issue': {
@@ -163,7 +163,7 @@ const Cards = (() => {
       }
       case 'file':
         h += it.fileId
-          ? `<div class="file-box" data-act="openfile"><span class="file-ico" data-fileicon="${esc(it.fileId)}">📄</span><span class="file-name" data-filemeta="${esc(it.fileId)}">…</span></div>`
+          ? `<div class="file-box" data-act="openfile"><span class="ext" data-fileicon="${esc(it.fileId)}">FILE</span><span class="file-name" data-filemeta="${esc(it.fileId)}">…</span></div>`
           : '<div class="img-empty" data-act="pickfile">Click to attach a file</div>';
         h += body(it, 100);
         break;

@@ -1,37 +1,37 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>P-FR · Project Follow-up</title>
   <meta name="description" content="Blank-canvas project follow-up for manufacturing: objectives, milestones, actions, issues, risks, KPIs, photos and files. Works offline.">
-  <meta name="theme-color" content="#0f1318">
+  <meta name="theme-color" content="#24282d">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23f97316'/><path d='M16 18h22a10 10 0 0 1 0 20H24v10h-8z' fill='%23111'/><rect x='24' y='26' width='13' height='5' rx='2' fill='%23f97316'/></svg>">
+  <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body data-screen="home" data-view="canvas">
   <header id="topbar">
-    <button id="homeBtn" class="logo" title="All projects"><span class="logo-mark">P</span><span class="logo-txt">P-FR</span></button>
-    <div id="boardTitle" class="board-only" title="Project settings"><span id="boardDot"></span><span id="boardName"></span><span class="caret">▾</span></div>
+    <button id="homeBtn" class="logo" title="All projects"><span class="logo-txt">P-FR</span></button>
+    <div id="boardTitle" class="board-only" title="Project settings"><span id="boardDot"></span><span id="boardName"></span><span class="caret"></span></div>
     <nav id="tabs" class="board-only">
-      <button data-view="canvas" title="Canvas (1)">▦ <span>Canvas</span></button>
-      <button data-view="actions" title="Actions list (2)">☰ <span>Actions</span><b id="tabOverdue" class="badge" hidden></b></button>
-      <button data-view="timeline" title="Timeline (3)">▤ <span>Timeline</span></button>
-      <button data-view="dashboard" title="Dashboard (4)">◐ <span>Dashboard</span></button>
+      <button data-view="canvas" title="Canvas (1)"><span>Canvas</span></button>
+      <button data-view="actions" title="Actions list (2)"><span>Actions</span><b id="tabOverdue" class="badge" hidden></b></button>
+      <button data-view="timeline" title="Timeline (3)"><span>Timeline</span></button>
+      <button data-view="dashboard" title="Dashboard (4)"><span>Dashboard</span></button>
     </nav>
     <span class="spacer"></span>
     <div class="filter board-only canvas-only">
       <input id="filterInput" class="inp sm" placeholder="Filter canvas…  ( / )">
       <select id="filterMode" class="inp sm" title="Highlight"></select>
     </div>
-    <button id="undoBtn" class="icon-btn" title="Undo (Ctrl+Z)" disabled>↶</button>
-    <button id="redoBtn" class="icon-btn" title="Redo (Ctrl+Shift+Z)" disabled>↷</button>
-    <button id="searchBtn" class="icon-btn" title="Search everything (Ctrl+K)">⌕</button>
-    <button id="bellBtn" class="icon-btn" title="Overdue & due today">🔔<b id="bellCount" class="badge" hidden></b></button>
-    <button id="reportBtn" class="btn sm board-only" title="Printable status report (Ctrl+P)">🖨 Report</button>
-    <button id="themeBtn" class="icon-btn" title="Light / dark">☀</button>
-    <button id="menuBtn" class="icon-btn" title="Menu">⋯</button>
+    <button id="undoBtn" class="icon-btn" title="Undo (Ctrl+Z)" disabled></button>
+    <button id="redoBtn" class="icon-btn" title="Redo (Ctrl+Shift+Z)" disabled></button>
+    <button id="searchBtn" class="icon-btn" title="Search everything (Ctrl+K)"></button>
+    <button id="bellBtn" class="icon-btn" title="Overdue & due today"><b id="bellCount" class="badge" hidden></b></button>
+    <button id="reportBtn" class="btn sm board-only" title="Printable status report (Ctrl+P)">Report</button>
+    <button id="themeBtn" class="icon-btn" title="Light / dark"></button>
+    <button id="menuBtn" class="icon-btn" title="Menu"></button>
   </header>
 
   <main>
@@ -45,10 +45,10 @@
           <div id="marquee"></div>
           <canvas id="minimap" title="Minimap: click to jump"></canvas>
           <div id="zoomCtl">
-            <button id="zoomOut" title="Zoom out (-)">−</button>
+            <button id="zoomOut" title="Zoom out (-)"></button>
             <button id="zoomLabel" title="Reset to 100% (0)">100%</button>
-            <button id="zoomIn" title="Zoom in (+)">+</button>
-            <button id="zoomFit" title="Fit to screen (F)">⤢</button>
+            <button id="zoomIn" title="Zoom in (+)"></button>
+            <button id="zoomFit" title="Fit to screen (F)"></button>
           </div>
           <div class="drop-hint">Drop photos & files to add them to the board</div>
         </div>
@@ -57,7 +57,7 @@
         <div id="dashView" class="subview"></div>
       </div>
       <aside id="inspector">
-        <div class="insp-head"><div id="inspTitle"></div><button id="inspClose" class="icon-btn" title="Close (Esc)">✕</button></div>
+        <div class="insp-head"><div id="inspTitle"></div><button id="inspClose" class="icon-btn" title="Close (Esc)"></button></div>
         <div id="inspBody"></div>
       </aside>
     </section>
@@ -67,6 +67,7 @@
   <div id="toasts"></div>
 
   <script src="js/util.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/db.js"></script>
   <script src="js/types.js"></script>
   <script src="js/store.js"></script>

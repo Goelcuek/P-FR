@@ -306,7 +306,7 @@ const Canvas = (() => {
       c.fillRect(rc.x * s + ox, rc.y * s + oy, Math.max(2, rc.w * s), Math.max(2, rc.h * s));
     }
     c.globalAlpha = 1;
-    c.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#f97316';
+    c.strokeStyle = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#2b5d8c';
     c.lineWidth = 2 * devicePixelRatio;
     c.strokeRect(view.x * s + ox, view.y * s + oy, view.w * s, view.h * s);
   }

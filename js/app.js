@@ -5,7 +5,7 @@ const App = (() => {
   let view = 'canvas';
   let screen = 'home';
   let spaceDown = false;
-  const BOARD_COLORS = ['#f97316', '#3b82f6', '#10b981', '#8b5cf6', '#ef4444', '#eab308', '#06b6d4', '#ec4899', '#64748b'];
+  const BOARD_COLORS = ['#3c6e9f', '#3d7d5c', '#9a7420', '#b04040', '#5d63a3', '#3a7480', '#7d5a7d', '#b0652b', '#5f6b7a'];
 
   /* ---------- boot ---------- */
   async function boot() {
@@ -16,6 +16,10 @@ const App = (() => {
       document.body.innerHTML = `<div class="fatal"><h1>Storage unavailable</h1><p>${U.esc(e.message || e)}</p><p>This app keeps your data in the browser (IndexedDB). Private / incognito windows or blocked site storage prevent that.</p></div>`;
       return;
     }
+    for (const [id, ic] of [['undoBtn', 'undo'], ['redoBtn', 'redo'], ['searchBtn', 'search'], ['menuBtn', 'more'], ['zoomOut', 'minus'], ['zoomIn', 'plus'], ['zoomFit', 'fit'], ['inspClose', 'close']]) U.$('#' + id).innerHTML = U.icon(ic);
+    U.$('#bellBtn').insertAdjacentHTML('afterbegin', U.icon('bell'));
+    // The restyle switched the default to the light theme; apply it once for existing installs.
+    if (Store.meta.styleV !== 2) Store.setMeta({ styleV: 2, theme: 'light' });
     applyTheme();
     Canvas.init(); Inspector.init(); ActionsView.init(); TimelineView.init(); DashView.init();
     buildDock();
@@ -73,10 +77,10 @@ const App = (() => {
 
   /* ---------- theme ---------- */
   function applyTheme() {
-    document.documentElement.dataset.theme = Store.meta.theme || 'dark';
-    U.$('#themeBtn') && (U.$('#themeBtn').textContent = Store.meta.theme === 'light' ? '☾' : '☀');
+    document.documentElement.dataset.theme = Store.meta.theme || 'light';
+    U.$('#themeBtn') && (U.$('#themeBtn').innerHTML = U.icon(Store.meta.theme === 'dark' ? 'sun' : 'moon'));
   }
-  function toggleTheme() { Store.setMeta({ theme: Store.meta.theme === 'light' ? 'dark' : 'light' }); applyTheme(); Canvas.redrawMini(); }
+  function toggleTheme() { Store.setMeta({ theme: Store.meta.theme === 'dark' ? 'light' : 'dark' }); applyTheme(); Canvas.redrawMini(); }
 
   /* ---------- screens ---------- */
   function showHome() {
@@ -107,7 +111,7 @@ const App = (() => {
   function boardHeader() {
     const b = Store.board(Canvas.boardId); if (!b) return;
     U.$('#boardName').textContent = b.name;
-    U.$('#boardDot').style.background = b.color || '#f97316';
+    U.$('#boardDot').style.background = b.color || '#3c6e9f';
     document.title = `${b.name} · P-FR`;
     const m = Metrics.of(Store.itemsOf(b.id));
     const od = U.$('#tabOverdue');
@@ -146,7 +150,7 @@ const App = (() => {
           <span class="spacer"></span>
           <input id="homeSearch" class="inp" placeholder="Search projects…" value="${U.esc(q)}">
           <button class="btn" data-a="import">Import backup</button>
-          <button class="btn primary" data-a="new">＋ New project</button>
+          <button class="btn primary" data-a="new">New project</button>
         </div>
         ${gm.overdue.length || gm.week.length ? `<div class="home-focus"><h3>Your follow-ups</h3><div class="focus-list">${[...gm.overdue, ...gm.week.filter((x) => !gm.overdue.includes(x))].slice(0, 8).map((it) => `<div class="li-row ${Rules.isOverdue(it) ? 'overdue' : ''}" data-item="${U.esc(it.id)}"><span class="tbadge" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<span class="muted small"> · ${U.esc((Store.board(it.boardId) || {}).name || '')}</span></span>${it.owner ? U.avatar(it.owner, 'xs') : ''}<span class="due ${Rules.dueTone(it)}">${U.esc(U.rel(Rules.due(it)))}</span></div>`).join('')}</div></div>` : ''}
         <div class="board-grid">
@@ -154,8 +158,8 @@ const App = (() => {
             const m = Metrics.of(Store.itemsOf(b.id));
             const next = m.ms.find((x) => !Rules.isDone(x));
             const rag = b.rag ? { G: 'ok', A: 'warn', R: 'bad' }[b.rag] : m.health;
-            return `<div class="bcard ${b.archived ? 'archived' : ''}" data-board="${U.esc(b.id)}" style="--bc:${U.esc(b.color || '#f97316')}">
-              <div class="bc-top"><span class="health-dot ${rag}" title="Status"></span><h3>${b.pinned ? '📌 ' : ''}${U.esc(b.name)}</h3><button class="icon-btn" data-menu="${U.esc(b.id)}" title="More">⋯</button></div>
+            return `<div class="bcard ${b.archived ? 'archived' : ''}" data-board="${U.esc(b.id)}" style="--bc:${U.esc(b.color || '#3c6e9f')}">
+              <div class="bc-top"><span class="health-dot ${rag}" title="Status"></span><h3>${U.esc(b.name)}${b.pinned ? ' <span class="muted small">(pinned)</span>' : ''}</h3><button class="icon-btn" data-menu="${U.esc(b.id)}" title="More">${U.icon('more')}</button></div>
               <div class="muted small">${[b.customer, b.partNo].filter(Boolean).map(U.esc).join(' · ') || '&nbsp;'}</div>
               <div class="bc-stats">
                 <div><b>${m.open.length}</b><span>open</span></div>
@@ -163,11 +167,11 @@ const App = (() => {
                 <div class="${m.openIssues.length ? 'warn' : ''}"><b>${m.openIssues.length}</b><span>issues</span></div>
                 <div><b>${m.msDone}/${m.ms.length}</b><span>milestones</span></div>
               </div>
-              ${next ? `<div class="bc-next ${Rules.dueTone(next)}">◆ ${U.esc(titleOf(next))} · ${U.esc(U.rel(next.due))}</div>` : '<div class="bc-next muted">No upcoming milestone</div>'}
+              ${next ? `<div class="bc-next ${Rules.dueTone(next)}">Next: ${U.esc(titleOf(next))} · ${U.esc(U.rel(next.due))}</div>` : '<div class="bc-next muted">No upcoming milestone</div>'}
               <div class="small muted">${b.archived ? 'Archived · ' : ''}Updated ${U.esc(U.ago(b.updated))}</div>
             </div>`;
           }).join('')}
-          <button class="bcard new" data-a="new"><span>＋</span>New project</button>
+          <button class="bcard new" data-a="new">${U.icon('plus')}New project</button>
         </div>
         ${archivedCount ? `<div class="center"><button class="btn ghost sm" data-a="arch">${showArchived ? 'Hide' : 'Show'} ${archivedCount} archived</button></div>` : ''}
       </div>`;
@@ -205,7 +209,7 @@ const App = (() => {
     let tpl = 'blank';
     let color = BOARD_COLORS[Store.data.boards.size % BOARD_COLORS.length];
     const m = modal(`
-      <h2>${first ? 'Welcome to P-FR 👋' : 'New project'}</h2>
+      <h2>${first ? 'New project' : 'New project'}</h2>
       ${first ? '<p class="muted">A blank-canvas project follow-up tool for the shop floor. Start from a template or a blank board. Everything stays in this browser and works offline.</p>' : ''}
       <div class="grid2">
         <div class="fld"><label>Project name</label><input class="inp big" data-k="name" placeholder="e.g. Bracket X12: launch Line 4" autofocus></div>
@@ -215,7 +219,7 @@ const App = (() => {
       </div>
       <div class="fld"><label>Colour</label><div class="swatches">${BOARD_COLORS.map((c) => `<button class="sw ${c === color ? 'on' : ''}" data-c="${c}" style="background:${c}"></button>`).join('')}</div></div>
       <div class="fld"><label>Start from</label>
-        <div class="tpl-grid">${Object.entries(TEMPLATES).map(([k, t]) => `<button class="tpl ${k === tpl ? 'on' : ''}" data-t="${k}"><span class="tpl-ico">${t.icon}</span><b>${U.esc(t.name)}</b><span class="small muted">${U.esc(t.desc)}</span></button>`).join('')}</div>
+        <div class="tpl-grid">${Object.entries(TEMPLATES).map(([k, t]) => `<button class="tpl ${k === tpl ? 'on' : ''}" data-t="${k}"><b>${U.esc(t.name)}</b><span class="small muted">${U.esc(t.desc)}</span></button>`).join('')}</div>
       </div>
       <div class="modal-foot">${first ? '<button class="btn ghost" data-a="import">Import a backup instead</button>' : ''}<span class="spacer"></span><button class="btn ghost" data-a="cancel">Cancel</button><button class="btn primary" data-a="ok">Create project</button></div>`, 'wide');
     const el = m.el;
@@ -298,7 +302,7 @@ const App = (() => {
     dock.innerHTML = DOCK_ORDER.map((t) => {
       const T = TYPES[t];
       return `<button class="dock-btn" data-type="${t}" style="--tc:${T.color}" title="${U.esc(T.label)}: ${U.esc(T.desc)}${T.key ? ` (${T.key.toUpperCase()})` : ''}" draggable="true"><span class="di">${T.icon}</span><span class="dl">${U.esc(T.label.split(' ')[0])}</span></button>`;
-    }).join('') + '<div class="dock-sep"></div><button class="dock-btn" data-up="1" title="Upload photos & files (or drag them onto the canvas, or paste with Ctrl+V)"><span class="di">⤒</span><span class="dl">Upload</span></button>';
+    }).join('') + '<div class="dock-sep"></div><button class="dock-btn" data-up="1" title="Upload photos & files (or drag them onto the canvas, or paste with Ctrl+V)"><span class="di">' + U.icon('upload') + '</span><span class="dl">Upload</span></button>';
     dock.querySelectorAll('[data-type]').forEach((b) => {
       b.onclick = () => { if (view !== 'canvas') setView('canvas'); Canvas.addItem(b.dataset.type); };
       b.ondragstart = (e) => { e.dataTransfer.setData('text/x-pfr-type', b.dataset.type); e.dataTransfer.effectAllowed = 'copy'; };
@@ -333,8 +337,8 @@ const App = (() => {
         ...(screen === 'board' ? [{ label: 'Export this project', fn: () => exportData([Canvas.boardId]) }, { label: 'Project settings…', fn: () => boardSettings(Canvas.boardId) }] : []),
         { label: 'Import backup…', fn: importBackup },
         { sep: true },
-        { label: `${Store.meta.snap ? '☑' : '☐'} Snap cards to grid`, fn: () => Store.setMeta({ snap: !Store.meta.snap }) },
-        { label: `${Store.meta.minimap !== false ? '☑' : '☐'} Show minimap`, fn: () => { Store.setMeta({ minimap: Store.meta.minimap === false }); document.body.classList.toggle('no-mini', Store.meta.minimap === false); Canvas.redrawMini(); } },
+        { label: `Snap cards to grid: ${Store.meta.snap ? 'on' : 'off'}`, fn: () => Store.setMeta({ snap: !Store.meta.snap }) },
+        { label: `Minimap: ${Store.meta.minimap !== false ? 'on' : 'off'}`, fn: () => { Store.setMeta({ minimap: Store.meta.minimap === false }); document.body.classList.toggle('no-mini', Store.meta.minimap === false); Canvas.redrawMini(); } },
         { label: 'Enable desktop notifications', fn: () => askNotify(true) },
         { label: 'Storage used…', fn: storageInfo },
         { sep: true },
@@ -441,9 +445,9 @@ const App = (() => {
       <div class="grid2 help">
         <div>
           <h3>Canvas</h3>
-          <table>${k('Drag background', 'Pan around')}${k('Wheel / pinch', 'Zoom')}${k('Shift + drag', 'Select an area')}${k('Double-click', 'New note at that spot')}${k('Right-click', 'Add / card menu')}${k('Drag the ● dot', 'Link cards (drop on empty space to create a linked card)')}${k('Drop files', 'Photos → image cards, others → file cards')}${k('Ctrl + V', 'Paste screenshot, text or copied cards')}</table>
+          <table>${k('Drag background', 'Pan around')}${k('Wheel / pinch', 'Zoom')}${k('Shift + drag', 'Select an area')}${k('Double-click', 'New note at that spot')}${k('Right-click', 'Add / card menu')}${k('Drag the dot on a card', 'Link cards (drop on empty space to create a linked card)')}${k('Drop files', 'Photos → image cards, others → file cards')}${k('Ctrl + V', 'Paste screenshot, text or copied cards')}</table>
           <h3>Tips</h3>
-          <ul class="small"><li>Click a status pill on a card to advance it.</li><li>Moving a <b>Zone</b> moves everything inside it.</li><li>Use <b>Report</b> for a printable weekly status (PDF).</li><li>Everything saves automatically, in this browser. Use <b>⋯ → Export</b> for backups or to move to another PC.</li></ul>
+          <ul class="small"><li>Click a status pill on a card to advance it.</li><li>Moving a <b>Zone</b> moves everything inside it.</li><li>Use <b>Report</b> for a printable weekly status (PDF).</li><li>Everything saves automatically, in this browser. Use <b>Menu → Export</b> for backups or to move to another PC.</li></ul>
         </div>
         <div>
           <h3>Keys</h3>
@@ -458,7 +462,7 @@ const App = (() => {
   async function lightbox(fileId, title) {
     const url = await Files.url(fileId); if (!url) return;
     const meta = await Files.meta(fileId);
-    const ov = U.el(`<div class="lightbox"><img src="${url}" alt=""><div class="lb-bar"><b>${U.esc(title || (meta && meta.name) || '')}</b><span class="muted">${meta ? U.esc(meta.name) + ' · ' + U.fmtBytes(meta.size) : ''}</span><span class="spacer"></span><button class="btn sm" data-a="dl">Download</button><button class="btn sm" data-a="new">Open in new tab</button><button class="btn sm" data-a="x">Close ✕</button></div></div>`);
+    const ov = U.el(`<div class="lightbox"><img src="${url}" alt=""><div class="lb-bar"><b>${U.esc(title || (meta && meta.name) || '')}</b><span class="muted">${meta ? U.esc(meta.name) + ' · ' + U.fmtBytes(meta.size) : ''}</span><span class="spacer"></span><button class="btn sm" data-a="dl">Download</button><button class="btn sm" data-a="new">Open in new tab</button><button class="btn sm" data-a="x">Close</button></div></div>`);
     document.body.appendChild(ov);
     const close = () => { ov.remove(); document.removeEventListener('keydown', k, true); };
     const k = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -626,22 +630,22 @@ const App = (() => {
     let results = [], idx = 0;
     const close = () => ov.remove();
     const cmds = () => [
-      ...(screen === 'board' ? DOCK_ORDER.map((t) => ({ k: 'cmd', label: `New ${TYPES[t].label}`, icon: TYPES[t].icon, fn: () => { setView('canvas'); Canvas.addItem(t); } })) : []),
-      { k: 'cmd', label: 'New project', icon: '＋', fn: () => newProjectModal() },
+      ...(screen === 'board' ? DOCK_ORDER.map((t) => ({ k: 'cmd', label: `New ${TYPES[t].label}`, icon: t, fn: () => { setView('canvas'); Canvas.addItem(t); } })) : []),
+      { k: 'cmd', label: 'New project', icon: 'plus', fn: () => newProjectModal() },
       ...(screen === 'board' ? [
-        { k: 'cmd', label: 'Go to Canvas', icon: '▦', fn: () => setView('canvas') },
-        { k: 'cmd', label: 'Go to Actions', icon: '☰', fn: () => setView('actions') },
-        { k: 'cmd', label: 'Go to Timeline', icon: '▤', fn: () => setView('timeline') },
-        { k: 'cmd', label: 'Go to Dashboard', icon: '◔', fn: () => setView('dashboard') },
-        { k: 'cmd', label: 'Status report (print / PDF)', icon: '🖨', fn: () => Report.open() },
-        { k: 'cmd', label: 'Upload files', icon: '⤒', fn: () => { setView('canvas'); pickFiles(); } },
-        { k: 'cmd', label: 'Fit canvas to screen', icon: '⤢', fn: () => { setView('canvas'); Canvas.fit(); } },
+        { k: 'cmd', label: 'Go to Canvas', icon: 'grid', fn: () => setView('canvas') },
+        { k: 'cmd', label: 'Go to Actions', icon: 'list', fn: () => setView('actions') },
+        { k: 'cmd', label: 'Go to Timeline', icon: 'timeline', fn: () => setView('timeline') },
+        { k: 'cmd', label: 'Go to Dashboard', icon: 'dashboard', fn: () => setView('dashboard') },
+        { k: 'cmd', label: 'Status report (print / PDF)', icon: 'print', fn: () => Report.open() },
+        { k: 'cmd', label: 'Upload files', icon: 'upload', fn: () => { setView('canvas'); pickFiles(); } },
+        { k: 'cmd', label: 'Fit canvas to screen', icon: 'fit', fn: () => { setView('canvas'); Canvas.fit(); } },
       ] : []),
-      { k: 'cmd', label: 'All projects (home)', icon: '⌂', fn: showHome },
-      { k: 'cmd', label: 'Export backup', icon: '⤓', fn: () => exportData(null) },
-      { k: 'cmd', label: 'Import backup', icon: '⤒', fn: importBackup },
-      { k: 'cmd', label: 'Toggle light / dark theme', icon: '◐', fn: toggleTheme },
-      { k: 'cmd', label: 'Keyboard shortcuts', icon: '?', fn: helpModal },
+      { k: 'cmd', label: 'All projects (home)', icon: 'home', fn: showHome },
+      { k: 'cmd', label: 'Export backup', icon: 'download', fn: () => exportData(null) },
+      { k: 'cmd', label: 'Import backup', icon: 'upload', fn: importBackup },
+      { k: 'cmd', label: 'Toggle light / dark theme', icon: 'moon', fn: toggleTheme },
+      { k: 'cmd', label: 'Keyboard shortcuts', icon: 'help', fn: helpModal },
     ];
     const search = () => {
       const q = inp.value.trim().toLowerCase();
@@ -666,8 +670,8 @@ const App = (() => {
     };
     const draw = () => {
       list.innerHTML = results.map((r, i) => {
-        if (r.k === 'cmd') return `<div class="pal-row ${i === idx ? 'on' : ''}" data-i="${i}"><span class="pi">${r.icon}</span><span class="grow">${U.esc(r.label)}</span><span class="muted small">command</span></div>`;
-        if (r.k === 'board') return `<div class="pal-row ${i === idx ? 'on' : ''}" data-i="${i}"><span class="pi" style="color:${U.esc(r.b.color)}">●</span><span class="grow"><b>${U.esc(r.b.name)}</b></span><span class="muted small">project</span></div>`;
+        if (r.k === 'cmd') return `<div class="pal-row ${i === idx ? 'on' : ''}" data-i="${i}"><span class="pi">${U.icon(r.icon)}</span><span class="grow">${U.esc(r.label)}</span><span class="muted small">command</span></div>`;
+        if (r.k === 'board') return `<div class="pal-row ${i === idx ? 'on' : ''}" data-i="${i}"><span class="pi"><span class="sq" style="background:${U.esc(r.b.color)}"></span></span><span class="grow"><b>${U.esc(r.b.name)}</b></span><span class="muted small">project</span></div>`;
         const it = r.it;
         return `<div class="pal-row ${i === idx ? 'on' : ''} ${Rules.isOverdue(it) ? 'overdue' : ''}" data-i="${i}"><span class="pi" style="color:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<span class="muted small"> · ${U.esc((Store.board(it.boardId) || {}).name || '')}</span></span>${it.owner ? U.avatar(it.owner, 'xs') : ''}${Rules.isActionable(it) ? Cards.pill(Rules.statusOf(it), false) : `<span class="muted small">${U.esc(TYPES[it.type].label)}</span>`}</div>`;
       }).join('') || '<div class="empty">No matches</div>';
@@ -696,7 +700,7 @@ const App = (() => {
   /* ---------- reminders & notifications ---------- */
   function askNotify(explicit) {
     if (!('Notification' in window)) { if (explicit) toast('This browser does not support notifications'); return; }
-    if (Notification.permission === 'granted') { if (explicit) toast('Notifications are on ✓'); return; }
+    if (Notification.permission === 'granted') { if (explicit) toast('Notifications are on'); return; }
     if (Notification.permission === 'denied') { if (explicit) toast('Notifications are blocked in the browser settings for this site', { tone: 'bad' }); return; }
     Notification.requestPermission().then((p) => { if (p === 'granted') toast('Desktop notifications enabled'); });
   }
@@ -709,19 +713,19 @@ const App = (() => {
       Store.update('items', it.id, { notifiedFor: it.remindAt }, { history: false, touch: false });
       const board = Store.board(it.boardId);
       const title = it.title || 'Reminder';
-      toast(`<b>⏰ ${U.esc(title)}</b><div class="small">${U.esc(board ? board.name : '')}${it.body ? ' · ' + U.esc(U.plain(it.body, 80)) : ''}</div>`, {
+      toast(`<b>Reminder: ${U.esc(title)}</b><div class="small">${U.esc(board ? board.name : '')}${it.body ? ' · ' + U.esc(U.plain(it.body, 80)) : ''}</div>`, {
         html: true, timeout: 0, tone: 'rem',
         actions: [
           { label: 'Open', fn: () => focusItem(it.id) },
           { label: 'Snooze 15 min', fn: () => snooze(it.id, 15) },
           { label: 'Snooze 1 h', fn: () => snooze(it.id, 60) },
-          { label: 'Done ✓', primary: true, fn: () => { const cur = Store.item(it.id); if (cur) Store.update('items', it.id, Rules.donePatch(cur, true)); } },
+          { label: 'Done', primary: true, fn: () => { const cur = Store.item(it.id); if (cur) Store.update('items', it.id, Rules.donePatch(cur, true)); } },
         ],
       });
       beep();
       if ('Notification' in window && Notification.permission === 'granted') {
         try {
-          const n = new Notification('⏰ ' + title, { body: (board ? board.name + ': ' : '') + U.plain(it.body, 120), tag: it.id, requireInteraction: true });
+          const n = new Notification('Reminder: ' + title, { body: (board ? board.name + ': ' : '') + U.plain(it.body, 120), tag: it.id, requireInteraction: true });
           n.onclick = () => { window.focus(); focusItem(it.id); n.close(); };
         } catch (_) { /* some platforms need a service worker */ }
       }
@@ -763,8 +767,8 @@ const App = (() => {
     const r = e.currentTarget.getBoundingClientRect();
     const upcoming = Store.allItems().filter((it) => it.type === 'reminder' && !it.done && it.remindAt && new Date(it.remindAt) > new Date()).sort((a, b) => a.remindAt.localeCompare(b.remindAt)).slice(0, 5);
     menu(r.right - 340, r.bottom + 6, [
-      ...(list.length ? list.slice(0, 14).map((it) => ({ html: `<span class="mi" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<div class="small muted">${U.esc((Store.board(it.boardId) || {}).name || '')}${it.owner ? ' · ' + U.esc(it.owner) : ''}</div></span><span class="due ${Rules.dueTone(it)}">${U.esc(it.type === 'reminder' ? U.fmtDT(it.remindAt) : U.rel(Rules.due(it)))}</span>`, fn: () => focusItem(it.id) })) : [{ html: '<span class="muted">Nothing overdue or due today 🎉</span>' }]),
-      ...(upcoming.length ? [{ sep: true }, ...upcoming.map((it) => ({ html: `<span class="mi">⏰</span><span class="grow">${U.esc(titleOf(it))}</span><span class="small muted">${U.esc(U.fmtDT(it.remindAt))}</span>`, fn: () => focusItem(it.id) }))] : []),
+      ...(list.length ? list.slice(0, 14).map((it) => ({ html: `<span class="mi" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<div class="small muted">${U.esc((Store.board(it.boardId) || {}).name || '')}${it.owner ? ' · ' + U.esc(it.owner) : ''}</div></span><span class="due ${Rules.dueTone(it)}">${U.esc(it.type === 'reminder' ? U.fmtDT(it.remindAt) : U.rel(Rules.due(it)))}</span>`, fn: () => focusItem(it.id) })) : [{ html: '<span class="muted">Nothing overdue or due today.</span>' }]),
+      ...(upcoming.length ? [{ sep: true }, ...upcoming.map((it) => ({ html: `<span class="mi">${TYPES.reminder.icon}</span><span class="grow">${U.esc(titleOf(it))}</span><span class="small muted">${U.esc(U.fmtDT(it.remindAt))}</span>`, fn: () => focusItem(it.id) }))] : []),
       { sep: true },
       { label: 'Open the full actions list', fn: () => { if (screen !== 'board') { const b = [...Store.data.boards.values()][0]; if (b) openBoard(b.id); } Store.setMeta({ actions: { ...(Store.meta.actions || {}), scope: 'all', status: 'overdue' } }); ActionsView.init(); setView('actions'); } },
     ], 'Needs attention').classList.add('bell-menu');
@@ -835,7 +839,7 @@ const App = (() => {
     if (navigator.storage && navigator.storage.estimate) {
       const e = await navigator.storage.estimate();
       const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : false;
-      txt = `${U.fmtBytes(e.usage)} used of ~${U.fmtBytes(e.quota)} available.<br>${persisted ? '✓ Storage is <b>persistent</b>: the browser will not clear it automatically.' : '⚠ Storage is not marked persistent; the browser may clear it under disk pressure. Export backups regularly.'}`;
+      txt = `${U.fmtBytes(e.usage)} used of ~${U.fmtBytes(e.quota)} available.<br>${persisted ? 'Storage is <b>persistent</b>: the browser will not clear it automatically.' : 'Storage is not marked persistent; the browser may clear it under disk pressure. Export backups regularly.'}`;
     }
     const lb = Store.meta.lastBackup;
     const m = modal(`<h2>Storage</h2><p>${txt}</p><p>Last backup: <b>${lb ? U.esc(new Date(lb).toLocaleString()) : 'never'}</b></p><p class="muted small">All data (projects, cards, photos, files) is stored in this browser's IndexedDB on this computer. To move to another PC or share with a colleague, export a backup and import it there.</p><div class="modal-foot"><span class="spacer"></span><button class="btn" data-a="exp">Export backup now</button><button class="btn primary" data-a="ok">OK</button></div>`);
