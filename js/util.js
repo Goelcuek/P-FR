@@ -70,6 +70,32 @@ const U = {
   /* Lower-case and drop accents so "is" finds "İş" and "sasi" finds "şasi". */
   fold: (s) => String(s ?? '').toLocaleLowerCase(LANG === 'tr' ? 'tr' : 'en').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i'),
 
+  /* Nested tree from [{ path: 'a/b/c.pdf', ... }]: { dirs: Map(name -> node), files: [entry] }, sorted. */
+  fileTree(files) {
+    const root = { name: '', path: '', dirs: new Map(), files: [] };
+    for (const f of files) {
+      const parts = f.path.split('/');
+      let node = root;
+      for (const d of parts.slice(0, -1)) {
+        if (!node.dirs.has(d)) node.dirs.set(d, { name: d, path: node.path ? node.path + '/' + d : d, dirs: new Map(), files: [] });
+        node = node.dirs.get(d);
+      }
+      node.files.push(f);
+    }
+    const cmp = (a, b) => a.localeCompare(b, LOCALE, { numeric: true, sensitivity: 'base' });
+    const sort = (n) => {
+      n.dirs = new Map([...n.dirs.entries()].sort((a, b) => cmp(a[0], b[0])));
+      n.files.sort((a, b) => cmp(a.path, b.path));
+      n.dirs.forEach(sort);
+      n.count = n.files.length + [...n.dirs.values()].reduce((k, d) => k + d.count, 0);
+      n.size = n.files.reduce((k, f) => k + (f.size || 0), 0) + [...n.dirs.values()].reduce((k, d) => k + d.size, 0);
+      n.folders = n.dirs.size + [...n.dirs.values()].reduce((k, d) => k + d.folders, 0);
+    };
+    sort(root);
+    return root;
+  },
+  baseName: (p) => String(p).slice(String(p).lastIndexOf('/') + 1),
+
   debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; },
 
   initials(name) {

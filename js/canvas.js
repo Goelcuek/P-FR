@@ -603,7 +603,9 @@ const Canvas = (() => {
         break;
       }
       case 'done': Store.update('items', it.id, Rules.donePatch(it, !Rules.isDone(it))); break;
-      case 'openfile': Files.open(it.fileId); break;
+      case 'openfile': Files.open(a.dataset.fid || it.fileId); break;
+      case 'zip': App.downloadFolder(it.id); break;
+      case 'addfiles': App.addToFolderMenu(it.id, e.clientX, e.clientY); break;
       case 'lightbox': if (it.fileId) App.lightbox(it.fileId, it.title); else App.pickFileFor(it.id); break;
       case 'pickfile': App.pickFileFor(it.id); break;
     }
@@ -635,7 +637,8 @@ const Canvas = (() => {
         { label: L('Send to back'), fn: () => { const mn = Math.min(0, ...Store.itemsOf(boardId).map((i) => i.z || 0)); Store.batch(() => selected().forEach((sid, k) => Store.update('items', sid, { z: mn - 1 - k }))); } },
       );
       if (TYPES[it.type].fields.includes('attachments')) items.push({ label: L('Attach file…'), fn: () => App.attachTo(id) });
-      if (it.type !== 'frame' && it.type !== 'note') items.push({ label: L('Convert to…'), sub: true, fn: () => App.typeMenu(e.clientX, e.clientY, (t) => convert(id, t), L('Convert to')) });
+      if (it.type === 'folder') items.push({ label: L('Download all as ZIP'), fn: () => App.downloadFolder(id) }, { label: L('Add files…'), fn: () => App.addToFolder(id, 'files') }, { label: L('Add folder…'), fn: () => App.addToFolder(id, 'folder') });
+      if (!['frame', 'note', 'folder'].includes(it.type)) items.push({ label: L('Convert to…'), sub: true, fn: () => App.typeMenu(e.clientX, e.clientY, (t) => convert(id, t), L('Convert to')) });
       items.push({ sep: true }, { label: sel.size > 1 ? L('Delete {n} cards', { n: sel.size }) : L('Delete'), key: 'Del', danger: true, fn: deleteSelected });
       return App.menu(e.clientX, e.clientY, items);
     }

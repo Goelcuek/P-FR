@@ -2,6 +2,7 @@
 'use strict';
 
 const Inspector = (() => {
+  const expanded = new Set(); // open subfolders in the Folder tile panel
   let root, body;
   let currentId = null;
   let multi = null;
@@ -32,7 +33,8 @@ const Inspector = (() => {
       pending.then((groups) => {
         const files = groups.flatMap((g) => g.files.map((f) => f.file));
         if (!files.length) return;
-        if (it.type === 'image' || it.type === 'file') App.setFileOn(it.id, files[0]);
+        if (it.type === 'folder') App.addGroupsToFolder(it.id, groups);
+        else if (it.type === 'image' || it.type === 'file') App.setFileOn(it.id, files[0]);
         else if (TYPES[it.type].fields.includes('attachments')) App.attachFiles(it.id, files);
       });
     });
@@ -206,6 +208,7 @@ const Inspector = (() => {
       case 'log': return logEl(it);
       case 'attachments': return attachEl(it, label);
       case 'fileslot': return fileslotEl(it);
+      case 'filelist': return filelistEl(it, label);
     }
     return null;
   }
@@ -343,6 +346,44 @@ const Inspector = (() => {
       Files.meta(id).then((m) => { if (m && !/^image\//.test(m.type)) { const img = li.querySelector('img'); if (img) img.replaceWith(Object.assign(document.createElement('span'), { className: 'ext', textContent: Files.iconFor(m.name, m.type) })); } });
     });
     d.querySelector('[data-a=add]').onclick = () => App.attachTo(it.id);
+    return d;
+  }
+
+  /* Folder tile: full tree with open / download / remove, plus ZIP and save-to-folder for everything. */
+  function filelistEl(it, label) {
+    const files = it.files || [];
+    const tree = U.fileTree(files);
+    const fileRow = (f) => `<li class="fl-file" data-fid="${esc(f.id)}" data-path="${esc(f.path)}"><span class="ext">${esc(U.extLabel(f.path, f.type))}</span><span class="nm" title="${esc(f.path)}">${esc(U.baseName(f.path))}</span><span class="muted sz">${esc(U.fmtBytes(f.size))}</span>`
+      + `<button class="btn xs ghost" data-a="open">${esc(L('Open|verb'))}</button><button class="btn xs ghost" data-a="dl" title="${esc(L('Download'))}">${U.icon('download')}</button><button class="x" data-a="rm" title="${esc(L('Remove'))}">×</button></li>`;
+    const dirEl = (d) => `<li class="fl-dirwrap"><details ${expanded.has(d.path) ? 'open' : ''} data-path="${esc(d.path)}"><summary class="fl-dir">${U.icon('folder')}<span class="nm">${esc(d.name)}</span><span class="muted sz">${esc(L('{n} files', { n: d.count }))}</span>`
+      + `<button class="btn xs ghost" data-a="zipdir" title="${esc(L('Download this folder as ZIP'))}">${U.icon('download')}</button><button class="x" data-a="rmdir" title="${esc(L('Remove folder'))}">×</button></summary><ul>${listEl(d)}</ul></details></li>`;
+    const listEl = (n) => [...n.dirs.values()].map(dirEl).join('') + n.files.map(fileRow).join('');
+    const d = wrapField(label, `
+      <div class="fl-sum">${esc(files.length ? Cards.folderSummary(tree) : L('No files yet'))}</div>
+      <div class="row wrap fl-actions">
+        ${files.length ? `<button class="btn sm primary" data-a="zip">${U.icon('download')} ${esc(L('Download all as ZIP'))}</button>` : ''}
+        ${files.length && window.showDirectoryPicker ? `<button class="btn sm" data-a="save" title="${esc(L('Write all files, with their folders, into a folder you choose'))}">${esc(L('Save to a folder…'))}</button>` : ''}
+        <button class="btn sm" data-a="addf">${esc(L('Add files'))}</button><button class="btn sm" data-a="addd">${esc(L('Add folder'))}</button>
+      </div>
+      <ul class="fl-tree ed">${listEl(tree)}</ul>
+      <div class="hint">${esc(L('Drop files or folders on this panel to add them. Folders keep their structure.'))}</div>`);
+    const q = (a) => d.querySelector(`[data-a=${a}]`);
+    if (q('zip')) q('zip').onclick = () => App.downloadFolder(it.id);
+    if (q('save')) q('save').onclick = () => App.saveFolderTo(it.id);
+    q('addf').onclick = () => App.addToFolder(it.id, 'files');
+    q('addd').onclick = () => App.addToFolder(it.id, 'folder');
+    d.querySelectorAll('details').forEach((el) => { el.ontoggle = () => { if (el.open) expanded.add(el.dataset.path); else expanded.delete(el.dataset.path); }; });
+    d.querySelectorAll('li.fl-file').forEach((li) => {
+      li.querySelector('[data-a=open]').onclick = () => Files.open(li.dataset.fid);
+      li.querySelector('[data-a=dl]').onclick = () => Files.download(li.dataset.fid);
+      li.querySelector('[data-a=rm]').onclick = () => App.removeFromFolder(it.id, li.dataset.path, false);
+      li.ondblclick = () => Files.open(li.dataset.fid);
+    });
+    d.querySelectorAll('summary.fl-dir').forEach((sm) => {
+      const p = sm.parentElement.dataset.path;
+      sm.querySelector('[data-a=zipdir]').onclick = (e) => { e.preventDefault(); App.downloadFolder(it.id, p); };
+      sm.querySelector('[data-a=rmdir]').onclick = (e) => { e.preventDefault(); App.removeFromFolder(it.id, p, true); };
+    });
     return d;
   }
 

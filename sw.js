@@ -1,7 +1,7 @@
 /* Offline cache: serve the app shell from cache, refresh it in the background. */
-const CACHE = 'pfr-v2';
+const CACHE = 'pfr-v3';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icon.svg',
-  'js/util.js', 'js/icons.js', 'js/db.js', 'js/types.js', 'js/store.js', 'js/templates.js', 'js/cards.js',
+  'js/i18n.js', 'js/lang-tr.js', 'js/util.js', 'js/icons.js', 'js/zip.js', 'js/db.js', 'js/types.js', 'js/store.js', 'js/templates.js', 'js/cards.js',
   'js/canvas.js', 'js/inspector.js', 'js/views.js', 'js/app.js'];
 
 self.addEventListener('install', (e) => {

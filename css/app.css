@@ -663,3 +663,32 @@ body[data-view="timeline"] #timelineView { display: flex; }
 .lang-btn { display: inline-flex; gap: 0; padding: 0; overflow: hidden; }
 .lang-btn span { padding: 0 7px; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 24px; }
 .lang-btn span.on { background: var(--accent); color: #fff; }
+
+/* Folder tile: file tree */
+.fl-sum { font-size: 11.5px; color: var(--muted); margin: 2px 0 6px; }
+.fl-tree { list-style: none; margin: 0 0 8px; padding: 0; font-size: 12px; }
+.fl-tree li { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 2px 0; }
+.fl-tree .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fl-tree .muted { flex: none; font-size: 11px; }
+.fl-tree .ic { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.fl-tree .ext { flex: none; min-width: 34px; font-size: 9px; padding: 0 3px; text-align: center; }
+.fl-tree .fl-dir .nm { font-weight: 600; }
+.card .fl-tree .fl-file { cursor: pointer; }
+.card .fl-tree .fl-file:hover .nm { color: var(--accent); text-decoration: underline; }
+.card .fl-tree .more { color: var(--muted); padding-left: 0; }
+.card .btn .ic, .fl-actions .btn .ic { width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px; }
+/* panel version */
+.fl-actions { margin-bottom: 8px; }
+.fl-tree.ed { border-top: 1px solid var(--line); max-height: none; }
+.fl-tree.ed ul { list-style: none; margin: 0; padding: 0 0 0 16px; border-left: 1px solid var(--line); margin-left: 6px; }
+.fl-tree.ed li { padding: 3px 0; border-bottom: 1px solid var(--line); }
+.fl-tree.ed li.fl-dirwrap { display: block; padding: 0; border-bottom: 0; }
+.fl-tree.ed summary { display: flex; align-items: center; gap: 6px; padding: 4px 0; cursor: pointer; border-bottom: 1px solid var(--line); list-style: none; }
+.fl-tree.ed summary::-webkit-details-marker { display: none; }
+.fl-tree.ed summary::before { content: ''; width: 0; height: 0; border-left: 4px solid var(--muted); border-top: 4px solid transparent; border-bottom: 4px solid transparent; flex: none; transition: transform .1s; }
+.fl-tree.ed details[open] > summary::before { transform: rotate(90deg); }
+.fl-tree.ed .btn.xs { padding: 0 5px; flex: none; }
+.fl-tree.ed .x { flex: none; }
+.fl-tree.ed .sz { min-width: 52px; text-align: right; }
+.fl-tree.ed li.fl-file:hover, .fl-tree.ed summary:hover { background: var(--hover); }
+.fl-tree .ext { height: 16px; }

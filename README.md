@@ -40,7 +40,7 @@ To change a Turkish wording, edit `js/lang-tr.js`: each line is `"English text":
 | ✎ **Note** | Sticky note with light markdown |
 | ▭ **Zone** | Groups cards into an area; moving a zone moves its contents |
 | 🖼 / 📎 **Image & File** | Drop photos, drawings, PDFs, or spreadsheets onto the canvas, or paste a screenshot with Ctrl+V |
-| **Folder** | Drag a folder onto the canvas, or use the **Folder** button in the left bar: every file inside (subfolders included) is added inside a zone named after the folder |
+| **Folder** | Drop or pick a folder (or several files at once) and it becomes **one tile** listing every file, subfolders kept. Click a file to open it. **Download all as ZIP** (open or "Extract all" in Windows Explorer) or **Save to a folder…** (Chrome/Edge) gives you the same folder structure back. A single dropped file still gets its own card. |
 
 You can attach files to any card, and link cards by dragging the dot on a card's edge onto another card. Dropping that dot on empty space creates a new linked card.
 

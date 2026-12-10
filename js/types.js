@@ -102,6 +102,12 @@ const TYPES = {
     fields: ['title', 'fileslot', 'body', 'tags'],
     labels: { body: L('Caption') },
   },
+  folder: {
+    label: L('Folder'), icon: '', color: '#5a6472', w: 340, desc: L('Many files in one tile, with their folders kept'),
+    defaults: () => ({ files: [], body: '' }),
+    fields: ['title', 'filelist', 'body', 'tags'],
+    labels: { body: L('Comment') },
+  },
   frame: {
     label: L('Zone'), icon: '', color: '#8a94a3', w: 640, h: 420, key: 'z', desc: L('Area that groups cards (moves its contents)'),
     defaults: () => ({ color: 'slate', body: '' }),
@@ -147,6 +153,7 @@ const FIELDS = {
   tags: { t: 'tags', label: L('Tags') },
   attachments: { t: 'attachments', label: L('Attachments') },
   fileslot: { t: 'fileslot', label: L('File') },
+  filelist: { t: 'filelist', label: L('Files') },
   swatch: { t: 'swatch', label: L('Colour') },
 };
 
@@ -242,9 +249,12 @@ const Rules = {
     return {};
   },
 
+  /* Every stored file a card uses (for backups and clean-up) */
+  fileRefs: (it) => [it.fileId, ...(it.attachments || []), ...(it.files || []).map((f) => f.id)].filter(Boolean),
+
   searchText(it) {
     return U.fold([it.title, it.body, it.owner, (it.tags || []).join(' '), it.partNo, it.supplier, it.po, it.line, it.status, it.gate,
       it.rootCause, it.containment, it.action, it.mitigation, TYPES[it.type] && TYPES[it.type].label, it.status && L(it.status),
-      ...(it.checklist || []).map((c) => c.text), ...(it.entries || []).map((e) => e.text)].filter(Boolean).join(' '));
+      ...(it.checklist || []).map((c) => c.text), ...(it.entries || []).map((e) => e.text), ...(it.files || []).map((f) => f.path)].filter(Boolean).join(' '));
   },
 };

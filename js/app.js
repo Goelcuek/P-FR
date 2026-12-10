@@ -46,7 +46,7 @@ const App = (() => {
 
     // Clean up blobs nobody references any more
     const refs = new Set();
-    for (const it of Store.allItems()) { if (it.fileId) refs.add(it.fileId); for (const a of it.attachments || []) refs.add(a); }
+    for (const it of Store.allItems()) for (const f of Rules.fileRefs(it)) refs.add(f);
     Files.gc(refs).catch(() => {});
 
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
@@ -598,10 +598,7 @@ const App = (() => {
       i.click();
     });
   }
-  async function pickFolder(at) {
-    if (view !== 'canvas') setView('canvas');
-    const files = await folderPicker();
-    if (!files.length) return;
+  function groupsFromPicked(files) {
     const byTop = new Map();
     for (const f of files) {
       const parts = (f.webkitRelativePath || f.name).split('/');
@@ -612,94 +609,188 @@ const App = (() => {
     }
     const groups = [...byTop.values()];
     groups.forEach(sortGroup);
-    const total = groups.reduce((n, g) => n + g.files.length, 0);
-    if (!total) return toast(L('That folder is empty'));
-    if (total > 150 && !(await askYesNo(L('Add {n} files?', { n: total }), L('That is a lot of cards for one board. Each file is stored in the browser.'), L('Add {n} files', { n: total })))) return;
+    return groups;
+  }
+  async function pickFolder(at) {
+    if (view !== 'canvas') setView('canvas');
+    const files = await folderPicker();
+    if (!files.length) return;
+    const groups = groupsFromPicked(files);
+    if (!groups.reduce((n, g) => n + g.files.length, 0)) return toast(L('That folder is empty'));
     return addGroups(groups, at);
   }
 
-  /* Drop onto the canvas: files become cards, each folder becomes a zone holding its files. */
+  /* ---------- uploads: one file -> its own card; several files or a folder -> one Folder tile ---------- */
   async function handleDrop(dt, at, targetId) {
-    const pending = readDrop(dt);
-    const groups = await pending;
+    const groups = await readDrop(dt);
     const total = groups.reduce((n, g) => n + g.files.length, 0);
     if (!total) return groups.failed ? undefined : toast(L(groups.length ? 'That folder is empty' : 'Nothing to add'), { tone: groups.length ? '' : 'bad' });
     const target = targetId && Store.item(targetId);
+    if (target && target.type === 'folder') return addGroupsToFolder(target.id, groups);
     if (target && (target.type === 'image' || target.type === 'file') && total === 1 && !groups.some((g) => g.name)) return setFileOn(target.id, groups[0].files[0].file);
-    if (total > 150) {
-      const ok = await askYesNo(L('Add {n} files?', { n: total }), L('That is a lot of cards for one board. Each file is stored in the browser.'), L('Add {n} files', { n: total }));
-      if (!ok) return;
-    }
     return addGroups(groups, at);
   }
 
   async function addFiles(files, at) { return addGroups([{ name: null, files: files.map((f) => ({ file: f, path: f.name })) }], at); }
 
-  async function addGroups(groups, at) {
-    if (!Canvas.boardId) return;
-    const total = groups.reduce((n, g) => n + g.files.length, 0);
-    const closeToast = total > 5 ? toast(L('Adding {n} files…', { n: total }), { timeout: 0 }) : null;
-    let x = (at || Canvas.viewCenter()).x, y = (at || Canvas.viewCenter()).y;
-    const created = [];
+  /* Store the blobs; returns [{ id, path, size, type, added }] for a Folder tile. */
+  async function storeEntries(list, prefix = '') {
+    const out = [];
+    const closeToast = list.length > 5 ? toast(L('Adding {n} files…', { n: list.length }), { timeout: 0 }) : null;
     try {
-      for (const g of groups) {
-        const r = await placeGroup(g, { x, y });
-        created.push(...r.ids);
-        x += r.w + 40;
+      for (const { file, path } of list) {
+        if (file.size > 200 * 1024 * 1024) { toast(L('{name} is larger than 200 MB, skipped', { name: file.name }), { tone: 'bad' }); continue; }
+        const rec = await Files.add(file);
+        out.push({ id: rec.id, path: prefix + path, size: file.size, type: file.type || '', added: Date.now() });
       }
     } finally { if (closeToast) closeToast(); }
-    if (created.length) {
-      Canvas.setSelection(created);
-      const n = created.filter((id) => Store.item(id) && Store.item(id).type !== 'frame').length;
-      const folders = groups.filter((g) => g.name).length;
-      toast(folders ? L(folders > 1 ? 'Added {n} files from {f} folders' : 'Added {n} files from 1 folder', { n, f: folders }) : L(n === 1 ? 'Added 1 file' : 'Added {n} files', { n }));
-    }
+    return out;
   }
 
-  /* Lay one group out as a grid. Named groups (folders) get a zone around them. */
-  async function placeGroup(g, base) {
-    const CELL = 260, GAP = 20, PAD = 20, HEAD = g.name ? 48 : 0;
-    const n = g.files.length;
-    const cols = Math.max(1, Math.min(5, Math.ceil(Math.sqrt(n))));
-    const ids = [];
-    const ox = base.x + (g.name ? PAD : 0), oy = base.y + HEAD;
-    let rowY = oy, rowH = 0;
-    let z = Store.maxZ(Canvas.boardId);
-    const frameId = g.name ? U.uid() : null;
-    for (let i = 0; i < n; i++) {
-      const { file, path } = g.files[i];
-      if (i && i % cols === 0) { rowY += rowH + GAP; rowH = 0; }
-      if (file.size > 200 * 1024 * 1024) { toast(L('{name} is larger than 200 MB, skipped', { name: file.name }), { tone: 'bad' }); continue; }
-      const rec = await Files.add(file);
-      const img = Files.isImage(file);
-      let w = 240, h = 104;
-      if (img) {
-        h = 180;
-        try { const d = await imageSize(rec.id); h = Math.max(80, Math.min(300, Math.round(w * d.h / d.w))); } catch (_) { /* keep default */ }
+  async function addGroups(groups, at) {
+    if (!Canvas.boardId) return;
+    const loose = groups.find((g) => !g.name);
+    const folders = groups.filter((g) => g.name && g.files.length);
+    let { x, y } = at || Canvas.viewCenter();
+    const created = [];
+    let count = 0;
+    // A single loose file keeps its own card (photos stay visible as pictures)
+    if (loose && loose.files.length === 1) {
+      const id = await addSingle(loose.files[0].file, { x, y });
+      if (id) { created.push(id); count++; x += 280; }
+    } else if (loose && loose.files.length > 1) {
+      const files = await storeEntries(loose.files);
+      created.push(createFolderCard(L('Files · {d}', { d: U.fmtDate(U.todayStr()) }), files, { x, y }));
+      count += files.length; x += 380;
+    }
+    for (const g of folders) {
+      const files = await storeEntries(g.files);
+      created.push(createFolderCard(g.name, files, { x, y }));
+      count += files.length; x += 380;
+    }
+    if (!created.length) return;
+    Canvas.setSelection(created);
+    const nf = folders.length;
+    toast(nf ? L(nf > 1 ? 'Added {n} files from {f} folders' : 'Added {n} files from 1 folder', { n: count, f: nf }) : L(count === 1 ? 'Added 1 file' : 'Added {n} files', { n: count }));
+  }
+
+  function createFolderCard(title, files, pos) {
+    const it = newItem(Canvas.boardId, 'folder', { x: Math.round(pos.x), y: Math.round(pos.y), title, files, z: Store.maxZ(Canvas.boardId) + 1 });
+    Store.create('items', it, { label: 'Upload' });
+    return it.id;
+  }
+
+  async function addSingle(file, pos) {
+    if (file.size > 200 * 1024 * 1024) { toast(L('{name} is larger than 200 MB, skipped', { name: file.name }), { tone: 'bad' }); return null; }
+    const rec = await Files.add(file);
+    const img = Files.isImage(file);
+    let w = 240, h;
+    if (img) { h = 180; try { const d = await imageSize(rec.id); h = Math.max(80, Math.min(300, Math.round(w * d.h / d.w))); } catch (_) { /* keep default */ } }
+    const it = newItem(Canvas.boardId, img ? 'image' : 'file', {
+      x: Math.round(pos.x), y: Math.round(pos.y), fileId: rec.id, z: Store.maxZ(Canvas.boardId) + 1,
+      title: img ? '' : file.name.replace(/\.[^.]+$/, ''), ...(img ? { w, h } : {}),
+    });
+    Store.create('items', it, { label: 'Upload' });
+    return it.id;
+  }
+
+  /* Add dropped/picked groups into an existing Folder tile. Folders keep their name as a subfolder. */
+  async function addGroupsToFolder(itemId, groups) {
+    const it = Store.item(itemId); if (!it) return;
+    let added = [];
+    for (const g of groups) added = added.concat(await storeEntries(g.files, g.name ? g.name + '/' : ''));
+    if (!added.length) return;
+    const cur = Store.item(itemId).files || [];
+    const taken = new Set(cur.map((f) => f.path));
+    for (const f of added) {
+      // Same path already there: keep both, like Windows does ("name (2).pdf")
+      if (taken.has(f.path)) {
+        const dot = f.path.lastIndexOf('.') > f.path.lastIndexOf('/') ? f.path.lastIndexOf('.') : f.path.length;
+        let k = 2; let p;
+        do { p = f.path.slice(0, dot) + ` (${k++})` + f.path.slice(dot); } while (taken.has(p));
+        f.path = p;
       }
-      const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-      const it = newItem(Canvas.boardId, img ? 'image' : 'file', {
-        x: Math.round(ox + (i % cols) * CELL), y: Math.round(rowY), fileId: rec.id, z: ++z,
-        title: img ? '' : file.name.replace(/\.[^.]+$/, ''),
-        body: folder ? `${g.name ? g.name + '/' : ''}${folder}` : '',
-        ...(img ? { w, h } : {}),
-      });
-      Store.create('items', it, { label: 'Upload' });
-      ids.push(it.id);
-      rowH = Math.max(rowH, h);
+      taken.add(f.path);
     }
-    const contentW = Math.min(cols, n) * CELL - GAP;
-    const width = contentW + (g.name ? PAD * 2 : 0);
-    if (g.name) {
-      // Measure real card heights now that they are rendered, then fit the zone around them
-      await new Promise(requestAnimationFrame);
-      let bottom = rowY + rowH;
-      for (const id of ids) { const r = Canvas.rectOf(Store.item(id)); bottom = Math.max(bottom, r.y + r.h); }
-      const frame = newItem(Canvas.boardId, 'frame', { id: frameId, x: Math.round(base.x), y: Math.round(base.y), w: Math.round(width), h: Math.round(bottom - base.y + PAD), title: g.name, body: L(ids.length === 1 ? '1 file' : '{n} files', { n: ids.length }), color: 'slate', z: 0 });
-      Store.create('items', frame, { label: 'Folder' });
-      ids.push(frame.id);
+    Store.update('items', itemId, { files: [...cur, ...added] }, { label: 'Add files' });
+    toast(L(added.length === 1 ? 'Added 1 file' : 'Added {n} files', { n: added.length }));
+  }
+
+  async function addToFolder(itemId, kind) {
+    if (kind === 'folder') {
+      const files = await folderPicker();
+      if (files.length) addGroupsToFolder(itemId, groupsFromPicked(files));
+    } else {
+      const files = await filePicker(true);
+      if (files.length) addGroupsToFolder(itemId, [{ name: null, files: files.map((f) => ({ file: f, path: f.name })) }]);
     }
-    return { ids, w: width };
+  }
+  function addToFolderMenu(itemId, x, y) {
+    menu(x, y, [{ label: L('Add files…'), fn: () => addToFolder(itemId, 'files') }, { label: L('Add folder…'), fn: () => addToFolder(itemId, 'folder') }]);
+  }
+
+  function removeFromFolder(itemId, path, isDir) {
+    const it = Store.item(itemId); if (!it) return;
+    const keep = (it.files || []).filter((f) => (isDir ? !f.path.startsWith(path + '/') : f.path !== path));
+    Store.update('items', itemId, { files: keep }, { label: 'Remove file' });
+  }
+
+  /* Files of a tile (optionally one subfolder) with paths relative to the download root. */
+  function folderEntries(it, sub) {
+    const root = Zip.clean(sub ? U.baseName(sub) : (it.title || L('Files')));
+    return (it.files || [])
+      .filter((f) => !sub || f.path.startsWith(sub + '/'))
+      .map((f) => ({ ...f, rel: root + '/' + (sub ? f.path.slice(sub.length + 1) : f.path) }));
+  }
+
+  async function downloadFolder(itemId, sub) {
+    const it = Store.item(itemId); if (!it) return;
+    const list = folderEntries(it, sub);
+    if (!list.length) return toast(L('That folder is empty'));
+    const close = toast(L('Preparing ZIP…'), { timeout: 0 });
+    try {
+      const entries = [];
+      for (const f of list) {
+        const rec = await Files.get(f.id);
+        if (rec) entries.push({ path: f.rel, blob: rec.blob, date: f.added || rec.added });
+      }
+      const zip = await Zip.build(entries);
+      U.download(list[0].rel.split('/')[0] + '.zip', zip);
+      toast(L('ZIP ready: {n} files. Open it in Windows Explorer or choose "Extract all".', { n: entries.length }), { timeout: 6000 });
+    } catch (e) {
+      console.error(e);
+      toast(L('Could not create the ZIP: {err}', { err: e.message || e }), { tone: 'bad' });
+    } finally { close(); }
+  }
+
+  /* Write the tree straight into a folder the user picks (Chrome / Edge). */
+  async function saveFolderTo(itemId, sub) {
+    const it = Store.item(itemId); if (!it) return;
+    if (!window.showDirectoryPicker) return downloadFolder(itemId, sub);
+    const list = folderEntries(it, sub);
+    if (!list.length) return toast(L('That folder is empty'));
+    let dir;
+    try { dir = await window.showDirectoryPicker({ mode: 'readwrite' }); } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      return toast(L('The browser would not allow saving to a folder. Use Download all as ZIP instead.'), { tone: 'bad', actions: [{ label: L('Download ZIP'), fn: () => downloadFolder(itemId, sub) }] });
+    }
+    const close = toast(L('Saving {n} files…', { n: list.length }), { timeout: 0 });
+    let n = 0;
+    try {
+      for (const f of list) {
+        const parts = f.rel.split('/').map(Zip.clean);
+        let d = dir;
+        for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
+        const rec = await Files.get(f.id); if (!rec) continue;
+        const fh = await d.getFileHandle(parts[parts.length - 1], { create: true });
+        const w = await fh.createWritable(); await w.write(rec.blob); await w.close();
+        n++;
+      }
+      toast(L('Saved {n} files to “{name}”', { n, name: dir.name + '/' + list[0].rel.split('/')[0] }), { timeout: 6000 });
+    } catch (e) {
+      console.error(e);
+      toast(L('Saving stopped after {n} files: {err}', { n, err: e.message || e }), { tone: 'bad', actions: [{ label: L('Download ZIP'), fn: () => downloadFolder(itemId, sub) }] });
+    } finally { close(); }
   }
 
   async function imageSize(fileId) {
@@ -969,7 +1060,7 @@ const App = (() => {
     const items = Store.allItems().filter((i) => ids.has(i.boardId));
     const edges = [...Store.data.edges.values()].filter((e) => ids.has(e.boardId));
     const fileIds = new Set();
-    for (const it of items) { if (it.fileId) fileIds.add(it.fileId); for (const a of it.attachments || []) fileIds.add(a); }
+    for (const it of items) for (const f of Rules.fileRefs(it)) fileIds.add(f);
     const done = toast(L('Preparing backup…'), { timeout: 0 });
     const files = [];
     for (const id of fileIds) {
@@ -1009,7 +1100,7 @@ const App = (() => {
     }
     for (const it of data.items || []) {
       if (!bmap[it.boardId] || !TYPES[it.type]) continue;
-      const n = { ...it, id: U.uid(), boardId: bmap[it.boardId], fileId: it.fileId ? fmap[it.fileId] || null : it.fileId, attachments: (it.attachments || []).map((a) => fmap[a]).filter(Boolean) };
+      const n = { ...it, id: U.uid(), boardId: bmap[it.boardId], fileId: it.fileId ? fmap[it.fileId] || null : it.fileId, attachments: (it.attachments || []).map((a) => fmap[a]).filter(Boolean), ...(it.files ? { files: it.files.filter((f) => fmap[f.id]).map((f) => ({ ...f, id: fmap[f.id] })) } : {}) };
       imap[it.id] = n.id;
       Store.create('items', n, { history: false });
     }
@@ -1037,7 +1128,7 @@ const App = (() => {
 
   return {
     boot, openBoard, showHome, setView, select, focusItem, selectionChanged, menu, typeMenu, hideMenus, lightbox,
-    addFiles, handleDrop, readDrop, pickFolder, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
+    addFiles, handleDrop, readDrop, pickFolder, downloadFolder, saveFolderTo, addToFolder, addToFolderMenu, addGroupsToFolder, removeFromFolder, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
     get spaceDown() { return spaceDown; },
     get tool() { return 'pan'; },
     get view() { return view; },
