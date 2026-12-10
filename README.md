@@ -75,7 +75,6 @@ New product launch (APQP gates), 8D problem solving, Kaizen / CI event, Equipmen
 - Chrome/Edge may ask once per session to allow editing the folder; a bar at the top shows **Connect** when it needs that click. Pick "Allow on every visit" if offered.
 - Another PC: open the app there and choose the same folder. It offers to load the folder's data. Don't edit on two PCs at the same time; if the folder changes from elsewhere the app offers **Load changes**.
 - If the folder is unreachable (network drive offline), the app keeps working in the browser and writes everything when the folder is back.
-- To restore an older state, replace `P-FR data.json` with a file from `P-FR history/` (rename it) while the app is closed, then open the app.
 
 **Without a data folder** everything stays in this browser only. Use **⋯ → Export everything** for a JSON backup; **Import backup** adds the projects as copies and never overwrites.
 
