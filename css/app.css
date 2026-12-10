@@ -692,3 +692,11 @@ body[data-view="timeline"] #timelineView { display: flex; }
 .fl-tree.ed .sz { min-width: 52px; text-align: right; }
 .fl-tree.ed li.fl-file:hover, .fl-tree.ed summary:hover { background: var(--hover); }
 .fl-tree .ext { height: 16px; }
+
+/* Data folder */
+#diskBar { display: flex; align-items: center; gap: 10px; padding: 6px 14px; background: color-mix(in srgb, #b98a1d 16%, var(--panel)); border-bottom: 1px solid var(--line); font-size: 13px; }
+#diskBar span { flex: 1; }
+.disk-note { display: flex; align-items: center; gap: 16px; padding: 12px 14px; margin: 0 0 18px; border: 1px solid var(--line2); border-left: 3px solid var(--accent); background: var(--panel); font-size: 13px; }
+.disk-note > div { flex: 1; }
+.disk-layout { border: 1px solid var(--line); background: var(--card2); padding: 8px 10px; margin: 8px 0 12px; display: grid; gap: 4px; }
+body.has-diskbar { grid-template-rows: 44px auto 1fr; }

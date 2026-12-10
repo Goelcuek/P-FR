@@ -50,13 +50,22 @@ const Files = (() => {
   const urls = new Map();
   const metaCache = new Map();
 
-  async function add(file) {
+  /* rel: where the file goes inside the project's folder on disk (e.g. 'Tile name/sub/x.pdf') */
+  async function add(file, rel) {
     const rec = { id: U.uid(), name: file.name || 'file', type: file.type || '', size: file.size, blob: file, added: Date.now() };
+    const disk = await Disk.storeFile(rec, rel);
+    if (disk) rec.disk = disk;
     await DB.put('files', rec);
     metaCache.set(rec.id, { name: rec.name, type: rec.type, size: rec.size });
     return rec;
   }
-  async function get(id) { return id ? DB.get('files', id) : null; }
+  async function get(id) {
+    if (!id) return null;
+    const rec = await DB.get('files', id);
+    // Only the folder has this file (added on another computer): read it from disk
+    if (rec && !rec.blob && rec.disk) { const f = await Disk.readFile(rec.disk); if (f) return { ...rec, blob: f }; }
+    return rec && rec.blob ? rec : null;
+  }
   async function url(id) {
     if (!id) return null;
     if (urls.has(id)) return urls.get(id);
@@ -69,7 +78,7 @@ const Files = (() => {
   }
   async function meta(id) {
     if (metaCache.has(id)) return metaCache.get(id);
-    const rec = await get(id);
+    const rec = await DB.get('files', id);
     if (!rec) return null;
     const m = { name: rec.name, type: rec.type, size: rec.size };
     metaCache.set(id, m);
@@ -104,7 +113,12 @@ const Files = (() => {
   /* Delete blobs no card references any more (runs at startup). */
   async function gc(referenced) {
     const keys = await DB.keys('files');
-    for (const k of keys) if (!referenced.has(k)) await DB.del('files', k);
+    for (const k of keys) {
+      if (referenced.has(k)) continue;
+      const rec = await DB.get('files', k);
+      if (rec && rec.disk) await Disk.removeFile(rec.disk);
+      await DB.del('files', k);
+    }
   }
 
   function isImage(file) { return /^image\//.test(file.type || ''); }

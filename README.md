@@ -2,7 +2,7 @@
 
 A blank-canvas project tracking and follow-up tool built for manufacturing work: new product launches, 8D problem solving, kaizen events, equipment installs, and daily tier meetings.
 
-No install, no server, no account. Open `index.html` in Chrome or Edge and start working. Everything is saved automatically in the browser (IndexedDB), including photos and files, and the app works offline.
+No install, no server, no account. Open `index.html` in Chrome or Edge and start working. Everything is saved automatically, including photos and files. Choose a **data folder** and it all lives there as normal files.
 
 ## Getting started
 
@@ -63,8 +63,21 @@ New product launch (APQP gates), 8D problem solving, Kaizen / CI event, Equipmen
 
 ## Your data
 
-- Data is stored in this browser on this computer. The app asks the browser to keep the storage persistent.
-- Use **⋯ → Export everything** for backups, or to move your projects to another PC or a colleague. The JSON export includes the files. **Import backup** always adds the projects as copies and never overwrites existing ones.
+**Data folder (recommended).** Click **⋯ → Choose a data folder…** (or the notice on the home screen) and pick a folder on this PC, a USB drive or a network drive. From then on the app saves into it automatically:
+
+```
+<your folder>/
+  P-FR data.json          projects, cards, links (updated a second or two after each change)
+  Files/<project>/...     every uploaded file as a normal file; folder tiles keep their subfolders
+  P-FR history/<date>.json  a copy of the data file for each of the last 14 days
+```
+
+- Chrome/Edge may ask once per session to allow editing the folder; a bar at the top shows **Connect** when it needs that click. Pick "Allow on every visit" if offered.
+- Another PC: open the app there and choose the same folder. It offers to load the folder's data. Don't edit on two PCs at the same time; if the folder changes from elsewhere the app offers **Load changes**.
+- If the folder is unreachable (network drive offline), the app keeps working in the browser and writes everything when the folder is back.
+- To restore an older state, replace `P-FR data.json` with a file from `P-FR history/` (rename it) while the app is closed, then open the app.
+
+**Without a data folder** everything stays in this browser only. Use **⋯ → Export everything** for a JSON backup; **Import backup** adds the projects as copies and never overwrites.
 
 ## Code layout
 
@@ -74,7 +87,8 @@ Plain JavaScript with no dependencies and no build step.
 index.html          app shell
 css/app.css         styles (dark and light themes, responsive, print)
 js/util.js          helpers, toasts
-js/db.js            IndexedDB storage + file blobs
+js/db.js            IndexedDB storage + file blobs (local copy)
+js/disk.js          data folder: saves data and files into a folder you choose
 js/types.js         card types, fields, business rules (done / due / overdue / RPN / KPI)
 js/store.js         state, persistence, undo/redo
 js/templates.js     starter boards

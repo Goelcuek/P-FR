@@ -47,7 +47,12 @@ const App = (() => {
     // Clean up blobs nobody references any more
     const refs = new Set();
     for (const it of Store.allItems()) for (const f of Rules.fileRefs(it)) refs.add(f);
-    Files.gc(refs).catch(() => {});
+    // Connect the data folder first, so clean-up also removes deleted files from it
+    Disk.onChange(() => { diskBar(); if (screen === 'home') renderHome(); });
+    Disk.init().catch((e) => console.error(e)).then(() => Files.gc(refs)).catch(() => {});
+    Store.on(() => Disk.changed());
+    window.addEventListener('pagehide', () => Disk.flush());
+    setInterval(() => Disk.checkForOutsideChanges(), 60000);
 
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -62,7 +67,10 @@ const App = (() => {
     setTimeout(checkReminders, 1500);
     setInterval(updateBell, 60000);
     updateBell();
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { checkReminders(); updateBell(); } });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) Disk.flush();
+      else { checkReminders(); updateBell(); Disk.checkForOutsideChanges(); }
+    });
 
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
     window.addEventListener('hashchange', () => {
@@ -161,12 +169,13 @@ const App = (() => {
     root.innerHTML = `
       <div class="home-wrap">
         <div class="home-top">
-          <div><h1>${L("Projects")}</h1><div class="muted">${U.esc(L('{n} projects', { n: Store.data.boards.size }))} · ${U.esc(L('{n} open items', { n: gm.open.length }))}${gm.overdue.length ? ` · <b class="bad-t">${U.esc(L('{n} overdue', { n: gm.overdue.length }))}</b>` : ''} · ${U.esc(L('everything saved in this browser'))}</div></div>
+          <div><h1>${L("Projects")}</h1><div class="muted">${U.esc(L('{n} projects', { n: Store.data.boards.size }))} · ${U.esc(L('{n} open items', { n: gm.open.length }))}${gm.overdue.length ? ` · <b class="bad-t">${U.esc(L('{n} overdue', { n: gm.overdue.length }))}</b>` : ''} · ${diskLine()}</div></div>
           <span class="spacer"></span>
           <input id="homeSearch" class="inp" placeholder="${L("Search projects…")}" value="${U.esc(q)}">
           <button class="btn" data-a="import">${L("Import backup")}</button>
           <button class="btn primary" data-a="new">${L("New project")}</button>
         </div>
+        ${Disk.supported() && Disk.state === 'none' ? `<div class="disk-note"><div><b>${U.esc(L('Your data is only inside this browser.'))}</b> ${U.esc(L('Choose a data folder to keep all projects and files as normal files on this computer or a network drive.'))}</div><button class="btn primary" data-a="disk">${U.esc(L('Choose a data folder…'))}</button></div>` : ''}
         ${gm.overdue.length || gm.week.length ? `<div class="home-focus"><h3>${L("Your follow-ups")}</h3><div class="focus-list">${[...gm.overdue, ...gm.week.filter((x) => !gm.overdue.includes(x))].slice(0, 8).map((it) => `<div class="li-row ${Rules.isOverdue(it) ? 'overdue' : ''}" data-item="${U.esc(it.id)}"><span class="tbadge" style="--tc:${TYPES[it.type].color}">${TYPES[it.type].icon}</span><span class="grow">${U.esc(titleOf(it))}<span class="muted small"> · ${U.esc((Store.board(it.boardId) || {}).name || '')}</span></span>${it.owner ? U.avatar(it.owner, 'xs') : ''}<span class="due ${Rules.dueTone(it)}">${U.esc(U.rel(Rules.due(it)))}</span></div>`).join('')}</div></div>` : ''}
         <div class="board-grid">
           ${boards.map((b) => {
@@ -196,6 +205,7 @@ const App = (() => {
     if (hadFocus) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
     root.querySelectorAll('[data-a=new]').forEach((b) => { b.onclick = () => newProjectModal(); });
     root.querySelector('[data-a=import]').onclick = importBackup;
+    root.querySelectorAll('[data-a=disk]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); dataFolderModal(); }; });
     const ab = root.querySelector('[data-a=arch]'); if (ab) ab.onclick = () => { Store.setMeta({ showArchived: !showArchived }); renderHome(); };
     root.querySelectorAll('[data-board]').forEach((c) => {
       c.onclick = (e) => { if (e.target.closest('[data-menu]')) return; openBoard(c.dataset.board, 'canvas'); };
@@ -225,7 +235,7 @@ const App = (() => {
     let color = BOARD_COLORS[Store.data.boards.size % BOARD_COLORS.length];
     const m = modal(`
       <h2>${U.esc(L('New project'))}</h2>
-      ${first ? '<p class="muted">' + L("A blank-canvas project follow-up tool for the shop floor. Start from a template or a blank board. Everything stays in this browser and works offline.") + '</p>' : ''}
+      ${first ? '<p class="muted">' + L(Disk.isOn() ? "A blank-canvas project follow-up tool for the shop floor. Start from a template or a blank board. Everything is saved in your data folder." : "A blank-canvas project follow-up tool for the shop floor. Start from a template or a blank board. Everything stays in this browser and works offline.") + '</p>' : ''}
       <div class="grid2">
         <div class="fld"><label>${L("Project name")}</label><input class="inp big" data-k="name" placeholder="${L("e.g. Bracket X12: launch Line 4")}" autofocus></div>
         <div class="fld"><label>${L("Customer / internal sponsor")}</label><input class="inp" data-k="customer" placeholder="${L("optional")}"></div>
@@ -350,7 +360,8 @@ const App = (() => {
     U.$('#menuBtn').onclick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       menu(r.right - 240, r.bottom + 6, [
-        { label: L('Export everything (backup)'), fn: () => exportData(null) },
+        ...(Disk.supported() ? [{ label: Disk.isOn() ? L('Data folder: {name}', { name: Disk.name }) : L('Choose a data folder…'), fn: dataFolderModal }, { sep: true }] : []),
+        ...(Disk.isOn() ? [] : [{ label: L('Export everything (backup)'), fn: () => exportData(null) }]),
         ...(screen === 'board' ? [{ label: L('Export this project'), fn: () => exportData([Canvas.boardId]) }, { label: L('Project settings…'), fn: () => boardSettings(Canvas.boardId) }] : []),
         { label: L('Import backup…'), fn: importBackup },
         { sep: true },
@@ -634,13 +645,14 @@ const App = (() => {
   async function addFiles(files, at) { return addGroups([{ name: null, files: files.map((f) => ({ file: f, path: f.name })) }], at); }
 
   /* Store the blobs; returns [{ id, path, size, type, added }] for a Folder tile. */
-  async function storeEntries(list, prefix = '') {
+  /* diskBase: the tile's name, used as the folder name on disk */
+  async function storeEntries(list, prefix = '', diskBase = '') {
     const out = [];
     const closeToast = list.length > 5 ? toast(L('Adding {n} files…', { n: list.length }), { timeout: 0 }) : null;
     try {
       for (const { file, path } of list) {
         if (file.size > 200 * 1024 * 1024) { toast(L('{name} is larger than 200 MB, skipped', { name: file.name }), { tone: 'bad' }); continue; }
-        const rec = await Files.add(file);
+        const rec = await Files.add(file, (diskBase ? diskBase + '/' : '') + prefix + path);
         out.push({ id: rec.id, path: prefix + path, size: file.size, type: file.type || '', added: Date.now() });
       }
     } finally { if (closeToast) closeToast(); }
@@ -659,12 +671,13 @@ const App = (() => {
       const id = await addSingle(loose.files[0].file, { x, y });
       if (id) { created.push(id); count++; x += 280; }
     } else if (loose && loose.files.length > 1) {
-      const files = await storeEntries(loose.files);
-      created.push(createFolderCard(L('Files · {d}', { d: U.fmtDate(U.todayStr()) }), files, { x, y }));
+      const title = L('Files · {d}', { d: U.fmtDate(U.todayStr()) });
+      const files = await storeEntries(loose.files, '', title);
+      created.push(createFolderCard(title, files, { x, y }));
       count += files.length; x += 380;
     }
     for (const g of folders) {
-      const files = await storeEntries(g.files);
+      const files = await storeEntries(g.files, '', g.name);
       created.push(createFolderCard(g.name, files, { x, y }));
       count += files.length; x += 380;
     }
@@ -698,7 +711,7 @@ const App = (() => {
   async function addGroupsToFolder(itemId, groups) {
     const it = Store.item(itemId); if (!it) return;
     let added = [];
-    for (const g of groups) added = added.concat(await storeEntries(g.files, g.name ? g.name + '/' : ''));
+    for (const g of groups) added = added.concat(await storeEntries(g.files, g.name ? g.name + '/' : '', it.title || L('Files')));
     if (!added.length) return;
     const cur = Store.item(itemId).files || [];
     const taken = new Set(cur.map((f) => f.path));
@@ -814,7 +827,7 @@ const App = (() => {
   async function pickFiles(at) { const fs = await filePicker(true); if (fs.length) addFiles(fs, at); }
   async function attachFiles(itemId, files) {
     const ids = [];
-    for (const f of files) ids.push((await Files.add(f)).id);
+    for (const f of files) ids.push((await Files.add(f, L('Attachments') + '/' + f.name)).id);
     const it = Store.item(itemId);
     Store.update('items', itemId, { attachments: [...(it.attachments || []), ...ids] }, { label: 'Attach' });
     toast(L(ids.length > 1 ? 'Attached {n} files' : 'Attached 1 file', { n: ids.length }));
@@ -1053,6 +1066,46 @@ const App = (() => {
     ], L('Needs attention')).classList.add('bell-menu');
   }
 
+  /* ---------- data folder ---------- */
+  function diskLine() {
+    if (Disk.isOn()) return U.esc(L('saved in the folder “{name}”', { name: Disk.name }));
+    if (Disk.state === 'permission' || Disk.state === 'missing') return `<b class="bad-t">${U.esc(L('data folder not connected'))}</b>`;
+    return Disk.supported() ? `${U.esc(L('saved in this browser only'))} · <a href="#" data-a="disk">${U.esc(L('choose a data folder'))}</a>` : U.esc(L('saved in this browser only'));
+  }
+
+  /* Bar under the top bar when the folder needs a click to reconnect */
+  function diskBar() {
+    let bar = U.$('#diskBar');
+    const need = Disk.state === 'permission' || Disk.state === 'missing';
+    if (!need) { if (bar) bar.remove(); document.body.classList.remove('has-diskbar'); return; }
+    if (!bar) { bar = U.el('<div id="diskBar"></div>'); U.$('#topbar').after(bar); }
+    document.body.classList.add('has-diskbar');
+    const missing = Disk.state === 'missing';
+    bar.innerHTML = `<span>${U.esc(missing
+      ? L('The data folder “{name}” cannot be reached (network drive offline?). Changes are kept in this browser until it is back.', { name: Disk.name })
+      : L('Click Connect so the app can keep saving into your data folder “{name}”. Until then, changes are kept in this browser.', { name: Disk.name }))}</span>
+      <button class="btn sm primary" data-a="go">${U.esc(L(missing ? 'Try again' : 'Connect'))}</button>${missing ? `<button class="btn sm" data-a="pick">${U.esc(L('Choose another folder…'))}</button>` : ''}`;
+    bar.querySelector('[data-a=go]').onclick = () => Disk.reconnect();
+    const pk = bar.querySelector('[data-a=pick]'); if (pk) pk.onclick = () => Disk.choose();
+  }
+
+  function dataFolderModal() {
+    const on = Disk.isOn();
+    const m = modal(`<h2>${U.esc(L('Data folder'))}</h2>
+      <p>${U.esc(on ? L('Everything is saved automatically in the folder “{name}”.', { name: Disk.name }) : L('Pick a folder on this computer, a USB drive or a network drive. The app keeps all projects and files there, automatically.'))}</p>
+      <div class="disk-layout small">
+        <div><b>P-FR data.json</b> · ${U.esc(L('projects, cards and links'))}</div>
+        <div><b>Files/&lt;${U.esc(L('project'))}&gt;/</b> · ${U.esc(L('every uploaded file as a normal file; folder tiles keep their subfolders'))}</div>
+        <div><b>P-FR history/</b> · ${U.esc(L('a copy of the data file for each of the last 14 days'))}</div>
+      </div>
+      <p class="muted small">${U.esc(L('To use the same data on another computer, open the app there and choose the same folder (for example on a network drive). Avoid editing on two computers at the same time.'))}</p>
+      <p class="muted small">${U.esc(L('Chrome may ask once per session to allow editing the folder. Choose “Allow on every visit” if it is offered.'))}</p>
+      <div class="modal-foot">${on ? `<button class="btn ghost danger" data-a="off">${U.esc(L('Disconnect'))}</button>` : ''}<span class="spacer"></span><button class="btn ghost" data-a="c">${U.esc(L('Close'))}</button><button class="btn primary" data-a="pick">${U.esc(L(on ? 'Choose another folder…' : 'Choose a data folder…'))}</button></div>`);
+    m.el.querySelector('[data-a=c]').onclick = m.close;
+    m.el.querySelector('[data-a=pick]').onclick = () => { m.close(); Disk.choose(); };
+    const off = m.el.querySelector('[data-a=off]'); if (off) off.onclick = () => { m.close(); Disk.disconnect(); };
+  }
+
   /* ---------- backup ---------- */
   async function exportData(boardIds) {
     const boards = boardIds ? boardIds.map(Store.board).filter(Boolean) : [...Store.data.boards.values()];
@@ -1109,6 +1162,7 @@ const App = (() => {
     }
     close();
     refreshOwners();
+    Disk.sync();  // copy the imported files into the data folder too
     toast(L('Imported {n} project(s)', { n: data.boards.length }));
     if (data.boards.length === 1) openBoard(bmap[data.boards[0].id], 'canvas'); else showHome();
   }
@@ -1128,7 +1182,7 @@ const App = (() => {
 
   return {
     boot, openBoard, showHome, setView, select, focusItem, selectionChanged, menu, typeMenu, hideMenus, lightbox,
-    addFiles, handleDrop, readDrop, pickFolder, downloadFolder, saveFolderTo, addToFolder, addToFolderMenu, addGroupsToFolder, removeFromFolder, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
+    askYesNo, dataFolderModal, addFiles, handleDrop, readDrop, pickFolder, downloadFolder, saveFolderTo, addToFolder, addToFolderMenu, addGroupsToFolder, removeFromFolder, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
     get spaceDown() { return spaceDown; },
     get tool() { return 'pan'; },
     get view() { return view; },
