@@ -6,7 +6,7 @@ No install, no server, no account. Open `index.html` in Chrome or Edge and start
 
 ## Getting started
 
-**Recommended on Windows: P-FR.exe.** Double-click **P-FR.exe** in the P-FR folder. The app opens in its own window and does the file work a web page cannot do:
+**Recommended on Windows: P-FR.exe.** First double-click **Build P-FR.cmd** in the P-FR folder: it makes P-FR.exe on your PC with the C# compiler that comes with Windows (nothing is downloaded; the code is in `windows\`). Then double-click **P-FR.exe**. The app opens in its own window and does the file work a web page cannot do:
 
 - files open in their own program on the real file (Word, Excel, PDF reader, CAD…), one click, no prompts
 - **Folder**, or dragging a folder from Windows Explorer onto the canvas, copies it with Windows' own copying; a folder already inside the data folder is linked, not copied
@@ -16,7 +16,7 @@ No install, no server, no account. Open `index.html` in Chrome or Edge and start
 
 It needs nothing installed: .NET Framework 4.8 and Microsoft Edge WebView2 are part of Windows 10 and 11. If WebView2 is missing, P-FR opens in an Edge app window instead. For a desktop icon: right-click **P-FR.exe** → *Send to → Desktop (create shortcut)*. Problems at start are written to `%APPDATA%\P-FR\companion.log`.
 
-**Building P-FR.exe yourself** (for example after `git pull`, or if you prefer not to run the ready-made one): double-click **Build P-FR.cmd**. It uses the C# compiler that comes with Windows; nothing is downloaded. The code is in `windows\`.
+**After every `git pull`**, run **Build P-FR.cmd** again so P-FR.exe includes the changes. P-FR.exe is not stored in the repository; it is always built on your PC.
 
 Safety: P-FR.exe listens on 127.0.0.1 only (other computers cannot connect). Each request needs a secret that only the app page receives, paths are kept inside your data folder, and programs/scripts (`.exe`, `.bat`, …) are never started, only shown in Windows Explorer.
 
