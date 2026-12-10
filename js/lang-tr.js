@@ -2,6 +2,8 @@
 'use strict';
 
 Object.assign(TR, {
+  "Folder to add (full path, e.g. D:\\Projects\\X12)": "Eklenecek klasör (tam yol, ör. D:\\Projeler\\X12)",
+  "Could not open: {err}": "Açılamadı: {err}",
   "That is the data folder itself. Choose a folder inside it.": "Bu, veri klasörünün kendisi. İçindeki bir klasörü seçin.",
   "Linked the folder from your data folder. Nothing was copied.": "Klasör veri klasörünüzden bağlandı. Hiçbir şey kopyalanmadı.",
   "Linked {n} folders from your data folder. Nothing was copied.": "{n} klasör veri klasörünüzden bağlandı. Hiçbir şey kopyalanmadı.",

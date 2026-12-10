@@ -78,7 +78,7 @@ const App = (() => {
       else { checkReminders(); updateBell(); Disk.checkForOutsideChanges(); Explorer.refreshAll(); }
     });
 
-    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !Companion.on) navigator.serviceWorker.register('sw.js').catch(() => {});
     window.addEventListener('hashchange', () => {
       const h = location.hash;
       if (h.startsWith('#b=') && Store.board(h.slice(3)) && h.slice(3) !== Canvas.boardId) openBoard(h.slice(3));
@@ -367,7 +367,7 @@ const App = (() => {
       const r = e.currentTarget.getBoundingClientRect();
       menu(r.right - 240, r.bottom + 6, [
         ...(Disk.supported() ? [{ label: Disk.isOn() ? L('Data folder: {name}', { name: Disk.name }) : L('Choose a data folder…'), fn: dataFolderModal }] : []),
-        ...(Disk.isOn() ? [{ label: L(Opener.ready() ? 'Opening files in Windows programs: on' : 'Open files in Word, Excel…: set up'), fn: () => Opener.setup() }] : []),
+        ...(Disk.isOn() && !Companion.on ? [{ label: L(Opener.ready() ? 'Opening files in Windows programs: on' : 'Open files in Word, Excel…: set up'), fn: () => Opener.setup() }] : []),
         ...(Disk.supported() ? [{ sep: true }] : []),
         ...(Disk.isOn() ? [] : [{ label: L('Export everything (backup)'), fn: () => exportData(null) }]),
         ...(screen === 'board' ? [{ label: L('Export this project'), fn: () => exportData([Canvas.boardId]) }, { label: L('Project settings…'), fn: () => boardSettings(Canvas.boardId) }] : []),
@@ -665,6 +665,19 @@ const App = (() => {
   }
   async function pickFolder(at) {
     if (view !== 'canvas') setView('canvas');
+    // Companion: a Windows folder dialog; inside the data folder it is linked, else Windows copies it
+    if (Companion.on && Disk.isOn()) {
+      const r = await Companion.pickFolder(L('Add folder…'));
+      if (!r) return;
+      if (r.rel === '') return toast(L('That is the data folder itself. Choose a folder inside it.'), { tone: 'bad' });
+      if (r.rel) return addGroups([{ name: r.name, files: [], link: r.rel }], at);
+      let job;
+      try { job = await Companion.api('import', { abs: r.abs, dest: Disk.projectDir(Canvas.boardId) + '/' + Zip.clean(r.name) }); } catch (e) { return toast(String(e.message || e), { tone: 'bad' }); }
+      const { x, y } = at || Canvas.viewCenter();
+      const id = createFolderCard(r.name, [], { x, y }, job.dest);
+      Canvas.setSelection([id]);
+      return Explorer.trackJob(id, job.job);
+    }
     // With a data folder: the folder dialog starts there, and a folder chosen inside it is linked, not copied
     if (Disk.isOn() && window.showDirectoryPicker) {
       let h;
@@ -1166,7 +1179,7 @@ const App = (() => {
         <div><b>P-FR deleted/</b> · ${U.esc(L('files and folders you delete in a tile, by date, so nothing is lost by mistake'))}</div>
       </div>
       <p class="muted small">${U.esc(L('To use the same data on another computer, open the app there and choose the same folder (for example on a network drive). Avoid editing on two computers at the same time.'))}</p>
-      <p class="muted small">${U.esc(L('Chrome may ask once per session to allow editing the folder. Choose “Allow on every visit” if it is offered.'))}</p>
+      ${Companion.on ? '' : `<p class="muted small">${U.esc(L('Chrome may ask once per session to allow editing the folder. Choose “Allow on every visit” if it is offered.'))}</p>`}
       <div class="modal-foot">${on ? `<button class="btn ghost danger" data-a="off">${U.esc(L('Disconnect'))}</button>` : ''}<span class="spacer"></span><button class="btn ghost" data-a="c">${U.esc(L('Close'))}</button><button class="btn primary" data-a="pick">${U.esc(L(on ? 'Choose another folder…' : 'Choose a data folder…'))}</button></div>`);
     m.el.querySelector('[data-a=c]').onclick = m.close;
     m.el.querySelector('[data-a=pick]').onclick = () => { m.close(); Disk.choose(); };

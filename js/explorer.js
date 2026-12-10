@@ -9,7 +9,7 @@
 
 const Opener = (() => {
   const KEY = 'pfr-opener';
-  const ready = () => localStorage.getItem(KEY) === '1';
+  const ready = () => Companion.on || localStorage.getItem(KEY) === '1';
   const APPS = [
     [/\.(docx?|docm|dotx?|rtf|odt)$/i, 'Word'], [/\.(xlsx?|xlsm|xlsb|xltx|csv|ods)$/i, 'Excel'],
     [/\.(pptx?|pptm|ppsx|odp)$/i, 'PowerPoint'], [/\.vsdx?$/i, 'Visio'], [/\.mpp$/i, 'Project'], [/\.(msg|eml)$/i, 'Outlook'],
@@ -18,6 +18,7 @@ const Opener = (() => {
   const editLabel = (name) => { const a = appFor(name); return a ? L('Edit in {app}', { app: a }) : L('Open in its program'); };
 
   function launch(action, path) {
+    if (Companion.on) return Companion.open(path, action);
     const a = document.createElement('a');
     a.href = 'pfr:' + action + '/' + encodeURIComponent(path);
     document.body.appendChild(a); a.click(); a.remove();
@@ -386,6 +387,14 @@ const Explorer = (() => {
 
   /* ---------- changes ---------- */
   async function pick(id, kind) {
+    const it = Store.item(id);
+    if (kind === 'folder' && Companion.on && it && isDisk(it) && Disk.isOn()) {
+      const r = await Companion.pickFolder(L('Add folder…'));
+      if (!r) return;
+      const job = await Companion.api('import', { abs: r.abs, dest: join(it.dir, st(id).cwd, r.name) }).catch((e) => { toast(String(e.message || e), { tone: 'bad' }); return null; });
+      if (job) trackJob(id, job.job);
+      return;
+    }
     const groups = kind === 'folder' ? App.groupsFromPicked(await App.folderPicker()) : [{ name: null, files: (await App.filePicker(true)).map((f) => ({ file: f, path: f.name })) }];
     if (groups.reduce((n, g) => n + g.files.length, 0)) addGroups(id, groups);
   }
@@ -429,6 +438,28 @@ const Explorer = (() => {
         else { const box = boxOf(id); const sb = box && box.querySelector('.fx-status'); const it = Store.item(id); if (sb && it) sb.innerHTML = statusHtml(it, s); }
       });
     }
+  }
+
+  /* A copy done by the companion (Windows speed): show its progress on the tile */
+  function trackJob(id, jobId) {
+    const s = st(id);
+    const poll = async () => {
+      let j;
+      try { j = await Companion.api('job', { id: jobId }); } catch (e) { s.busy = null; return load(id); }
+      s.busy = { done: j.done, total: Math.max(j.total, j.done), ok: j.done - j.failed.length };
+      if (j.finished) {
+        s.busy = null;
+        const it = Store.item(id);
+        if (j.failed.length) toast(L('{n} files could not be copied to the data folder: {names}', { n: j.failed.length, names: j.failed.slice(0, 3).join('; ') }), { tone: 'bad', timeout: 12000 });
+        toast(L(j.done - j.failed.length === 1 ? 'Copied 1 file into “{name}”' : 'Copied {n} files into “{name}”', { n: j.done - j.failed.length, name: it ? it.title : '' }));
+        return load(id);
+      }
+      load(id);
+      setTimeout(poll, 800);
+    };
+    s.busy = { done: 0, total: 0, ok: 0 };
+    paint(id);
+    poll();
   }
 
   async function newFolder(id) {
@@ -489,6 +520,14 @@ const Explorer = (() => {
     const it = Store.item(id); if (!it) return;
     const s = st(id);
     const name = (paths.length === 1 ? (paths[0] ? U.baseName(paths[0]).replace(/\.[^.]+$/, '') : it.title || L('Files')) : (s.cwd ? U.baseName(s.cwd) : it.title || L('Files'))) + '.zip';
+    if (Companion.on && isDisk(it)) {
+      const close = toast(L('Preparing ZIP…'), { timeout: 0 });
+      try {
+        const r = await Companion.api('zip', { name: Zip.clean(name), items: paths.map((p) => ({ path: join(it.dir, p), top: p ? U.baseName(p) : (it.title || L('Files')) })) });
+        if (r.cancel) return;
+        if (!r.error) return toast(L('Saved “{name}” ({n} files)', { name: r.name, n: r.n }), { timeout: 6000 });
+      } catch (e) { return toast(L('Could not create the ZIP: {err}', { err: e.message || e }), { tone: 'bad' }); } finally { close(); }
+    }
     let fh = null;
     if (window.showSaveFilePicker) {
       try { fh = await window.showSaveFilePicker({ suggestedName: Zip.clean(name), id: 'pfr-zip', types: [{ description: L('ZIP archive'), accept: { 'application/zip': ['.zip'] } }] }); }
@@ -528,5 +567,5 @@ const Explorer = (() => {
     return Files.open(fileId);
   }
 
-  return { mount, load, addGroups, track, exportZip, pick, refreshAll, openFile, cd, state: st };
+  return { mount, load, addGroups, track, trackJob, exportZip, pick, refreshAll, openFile, cd, state: st };
 })();

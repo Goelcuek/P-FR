@@ -578,17 +578,21 @@ const Canvas = (() => {
   }
 
   function onDbl(e) {
-    const c = e.target.closest('.card');
+    // After a press on a card the canvas holds the pointer (for dragging), so the browser reports the
+    // double-click on the canvas itself: look at what is really under the pointer
+    const under = e.target === wrap ? document.elementFromPoint(e.clientX, e.clientY) || e.target : e.target;
+    if (under !== e.target && under.closest('.fx')) return;
+    const c = under.closest('.card');
     if (c) {
       const it = Store.item(c.dataset.id);
       if (it.type === 'image' && it.fileId) return App.lightbox(it.fileId, it.title);
       if (it.type === 'file' && it.fileId) return Explorer.openFile(it.fileId);
-      if (it.type === 'folder' && e.target.closest('.fx')) return;
+      if (it.type === 'folder' && under.closest('.fx')) return;
       setSelection([it.id]);
       Inspector.focusMain();
       return;
     }
-    if (e.target.closest('#minimap, #zoomCtl')) return;
+    if (under.closest('#minimap, #zoomCtl')) return;
     const p = toWorld(e.clientX, e.clientY);
     addItem('note', { x: p.x - 120, y: p.y - 40 });
   }

@@ -6,12 +6,20 @@ No install, no server, no account. Open `index.html` in Chrome or Edge and start
 
 ## Getting started
 
-```bash
-# Option 1: double-click index.html
+**Recommended: with full file access (needs Python 3.10+, nothing else).** Double-click **Start P-FR.cmd**. It runs `pfr.py`, which opens the app in a Chrome/Edge app window and does the file work a web page cannot do:
 
-# Option 2: serve it, which adds offline install as an app (PWA)
-python3 -m http.server 8080   # then open http://localhost:8080
-```
+- files open in their own program on the real file (Word, Excel, PDF reader, CAD…), one click, no prompts
+- **Folder** copies a folder with Windows' own copying (hundreds of files per second); a folder already inside the data folder is linked, not copied
+- the data folder is chosen with a normal Windows folder dialog; no browser permission prompts
+- **Export as ZIP** writes the ZIP where you choose
+
+For a desktop icon: right-click **Start P-FR.cmd** → *Send to → Desktop (create shortcut)*. P-FR stops by itself a few minutes after you close its window. If something goes wrong at start, see `%APPDATA%\P-FR\companion.log`.
+
+Safety: `pfr.py` uses only Python's standard library and listens on 127.0.0.1 (this PC only). Each request needs a secret that only the app page receives, paths are kept inside your data folder, and programs/scripts (`.exe`, `.bat`, …) are never started, only shown in Windows Explorer.
+
+**Moving from the double-click version:** the app now runs at a different address, so the browser's own copy starts empty. If you used a data folder, just choose the same folder and everything loads. If not, first use **⋯ → Export everything** in the old version, then **Import backup** in the new one.
+
+**Without Python:** double-click `index.html` (Chrome/Edge). Everything works except opening files in their programs (needs the `tools` file opener, which uses PowerShell) and copying is slower.
 
 On first launch, pick a template or a blank canvas.
 
@@ -107,9 +115,11 @@ index.html          app shell
 css/app.css         styles (dark and light themes, responsive, print)
 js/util.js          helpers, toasts
 js/db.js            IndexedDB storage + file blobs (local copy)
+js/companion.js     talks to pfr.py (real file access) when started with Start P-FR.cmd
 js/disk.js          data folder: saves data and files into a folder you choose, background copying
 js/explorer.js      the Folder tile's file explorer, ZIP export, and the Word/Excel opener
-tools/              Windows helper that opens data-folder files in their programs (pfr: links)
+pfr.py              the companion: serves the app on 127.0.0.1 and does file work (Python standard library only)
+tools/              (browser-only mode) Windows helper that opens data-folder files in their programs (pfr: links)
 js/types.js         card types, fields, business rules (done / due / overdue / RPN / KPI)
 js/store.js         state, persistence, undo/redo
 js/templates.js     starter boards

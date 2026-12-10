@@ -14,7 +14,7 @@ const Disk = (() => {
   let saveTimer = null, saving = null, dirty = false, lastWritten = 0, historyDone = false;
   const listeners = [];
 
-  const supported = () => typeof window.showDirectoryPicker === 'function';
+  const supported = () => Companion.on || typeof window.showDirectoryPicker === 'function';
   const isOn = () => state === 'connected';
   const onChange = (fn) => listeners.push(fn);
   const emit = () => listeners.forEach((f) => { try { f(state); } catch (e) { console.error(e); } });
@@ -23,6 +23,14 @@ const Disk = (() => {
 
   /* ---------- startup ---------- */
   async function init() {
+    if (Companion.on) {
+      // Started by pfr.py: the companion knows the data folder; no browser permission needed
+      const { handle: h, cfg } = await Companion.rootHandle().catch(() => ({ handle: null, cfg: {} }));
+      if (!h) return setState(cfg.root ? 'missing' : 'none');
+      handle = h;
+      if (!cfg.reachable) return setState('missing');
+      return connected();
+    }
     const rec = await DB.get('meta', 'disk');
     if (!rec || !rec.handle) return setState('none');
     handle = rec.handle;
@@ -34,6 +42,7 @@ const Disk = (() => {
 
   /* Called from a click (browsers only show the permission prompt after a user action) */
   async function reconnect() {
+    if (Companion.on) return handle ? init() : choose();
     if (!handle) return choose();
     try {
       const perm = await handle.requestPermission({ mode: 'readwrite' });
@@ -52,7 +61,13 @@ const Disk = (() => {
   async function choose() {
     if (!supported()) return toast(L('This browser cannot save to a folder. Use Chrome or Edge.'), { tone: 'bad' });
     let dir;
-    try { dir = await window.showDirectoryPicker({ id: 'pfr-data', mode: 'readwrite' }); } catch (e) { return; }
+    if (Companion.on) {
+      const r = await Companion.chooseRoot();
+      if (!r) return;
+      dir = new Companion.RDir('', r.name || r.root);
+    } else {
+      try { dir = await window.showDirectoryPicker({ id: 'pfr-data', mode: 'readwrite' }); } catch (e) { return; }
+    }
     const existing = await readData(dir);
     if (existing) {
       const n = (existing.boards || []).length;
@@ -62,11 +77,11 @@ const Disk = (() => {
         L('It holds {n} projects (saved {t}). Load them? The {m} projects in this browser will be replaced by the folder’s data.', { n, t: new Date(existing.savedAt).toLocaleString(LOCALE), m: local }),
         L('Load from folder'));
       if (!use) return;
-      handle = dir; await DB.put('meta', { id: 'disk', handle: dir, name: dir.name });
+      handle = dir; if (!Companion.on) await DB.put('meta', { id: 'disk', handle: dir, name: dir.name });
       setState('connected');
       return loadFromDisk(existing);
     }
-    handle = dir; await DB.put('meta', { id: 'disk', handle: dir, name: dir.name });
+    handle = dir; if (!Companion.on) await DB.put('meta', { id: 'disk', handle: dir, name: dir.name });
     setState('connected');
     const close = toast(L('Copying your projects and files into “{name}”…', { name: dir.name }), { timeout: 0 });
     try {
@@ -78,6 +93,7 @@ const Disk = (() => {
   }
 
   async function disconnect() {
+    if (Companion.on) await Companion.api('clear-root').catch(() => {});
     await DB.del('meta', 'disk');
     handle = null; setState('none');
     toast(L('Data folder disconnected. The app saves in this browser only.'));
@@ -233,6 +249,7 @@ const Disk = (() => {
 
   /* 'file' | 'dir' | null */
   async function kindOf(path) {
+    if (Companion.on) { try { const { kind } = await Companion.api('stat', { path: trim(path) }); return kind; } catch (e) { return null; } }
     let dir, name;
     try { ({ dir, name } = await dirFor(path, false)); } catch (e) { return null; }
     try { await dir.getFileHandle(name); return 'file'; } catch (e) { /* not a file */ }
@@ -258,6 +275,7 @@ const Disk = (() => {
   const release = (p) => reserved.delete(String(p).toLowerCase());
 
   async function writeBlob(path, blob) {
+    if (Companion.on) return Companion.write(trim(path), blob);
     const { dir, name } = await dirFor(path);
     const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
     await w.write(blob); await w.close();
@@ -336,6 +354,7 @@ const Disk = (() => {
 
   async function readFile(path) {
     if (!isOn() || !path) return null;
+    if (Companion.on) { try { return await Companion.read(trim(path)); } catch (e) { return null; } }
     try { const { dir, name } = await dirFor(path, false); return await (await dir.getFileHandle(name)).getFile(); } catch (e) { return null; }
   }
 
@@ -346,6 +365,10 @@ const Disk = (() => {
 
   /* Contents of a folder: [{ name, dir, size, modified, type }] (lock files and swap files hidden) */
   async function list(path) {
+    if (Companion.on) {
+      const { entries } = await Companion.api('list', { path: trim(path) });
+      return entries.filter((e) => !HIDDEN.test(e.name)).map((e) => ({ ...e, type: '' }));
+    }
     const d = await dirHandle(path, false);
     const out = [];
     for await (const h of d.values()) {
@@ -360,6 +383,11 @@ const Disk = (() => {
 
   /* Every file under path: [{ rel, file }] with rel relative to path */
   async function walk(path, prefix = '', out = []) {
+    if (Companion.on && !prefix) {
+      const { files } = await Companion.api('walk', { path: trim(path) });
+      for (const f of files) if (!HIDDEN.test(U.baseName(f.rel))) out.push({ rel: f.rel, file: await Companion.read(join(trim(path), f.rel)) });
+      return out;
+    }
     const d = await dirHandle(path, false);
     for await (const h of d.values()) {
       if (HIDDEN.test(h.name)) continue;
@@ -372,6 +400,7 @@ const Disk = (() => {
   /* Move or rename (same folder or another). Uses handle.move when the browser has it, else copy + delete. */
   async function move(src, dest) {
     src = trim(src); dest = trim(dest);
+    if (Companion.on) { await Companion.api('move', { src, dest }); forget(src); forget(dest); return; }
     const kind = await kindOf(src);
     if (!kind) throw new Error(L('Not found: {name}', { name: src }));
     const from = await dirFor(src, false);
