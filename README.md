@@ -77,6 +77,15 @@ New product launch (APQP gates), 8D problem solving, Kaizen / CI event, Equipmen
 - Another PC: open the app there and choose the same folder. It offers to load the folder's data. Don't edit on two PCs at the same time; if the folder changes from elsewhere the app offers **Load changes**.
 - If the folder is unreachable (network drive offline), the app keeps working in the browser and writes everything when the folder is back.
 
+### Lots of files: link instead of copy
+
+The browser copies files slowly: Chrome checks every file it writes (and Windows' virus scanner sees each one), which adds a moment per file, more on a network drive. For big folders let Windows do the copying:
+
+1. In Windows Explorer, move or copy your project folders **into the data folder** (anywhere inside it, e.g. `Projects\Bracket X12`).
+2. Drag them from there onto the canvas, or use the **Folder** button (it opens in the data folder).
+
+A folder that is already inside the data folder is **linked**: the tile appears at once and nothing is copied. Folders from elsewhere are still copied, 8 files at a time, with the time left shown bottom-left.
+
 ### Opening files in Word, Excel and other programs
 
 A web page cannot start Word by itself, so P-FR comes with a small helper. Install it once per PC:

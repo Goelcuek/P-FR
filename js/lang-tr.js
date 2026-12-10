@@ -2,6 +2,12 @@
 'use strict';
 
 Object.assign(TR, {
+  "That is the data folder itself. Choose a folder inside it.": "Bu, veri klasörünün kendisi. İçindeki bir klasörü seçin.",
+  "Linked the folder from your data folder. Nothing was copied.": "Klasör veri klasörünüzden bağlandı. Hiçbir şey kopyalanmadı.",
+  "Linked {n} folders from your data folder. Nothing was copied.": "{n} klasör veri klasörünüzden bağlandı. Hiçbir şey kopyalanmadı.",
+  "Tip for big folders: move them into your data folder with Windows Explorer, then drag them from there onto the canvas. They are linked at once, without copying.": "Büyük klasörler için ipucu: onları Windows Gezgini ile veri klasörünüze taşıyın, sonra oradan tuvale sürükleyin. Kopyalanmadan hemen bağlanırlar.",
+  "about {n} min left": "yaklaşık {n} dk kaldı",
+  "about {n} s left": "yaklaşık {n} sn kaldı",
   "{n} folder tiles were exported without their files because the data folder is not connected.": "Veri klasörü bağlı olmadığı için {n} klasör kutusu dosyaları olmadan dışa aktarıldı.",
   "Drop files or a folder": "Dosya veya klasör bırakın",
   "One file → its own card; several files or a folder → a Folder tile you can browse": "Tek dosya → kendi kartı; birden çok dosya veya bir klasör → göz atılabilen bir Klasör kutusu",

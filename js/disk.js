@@ -263,6 +263,12 @@ const Disk = (() => {
     await w.write(blob); await w.close();
   }
 
+  /* Path of a folder inside the data folder ('' for the data folder itself), or null when it is elsewhere */
+  async function relativeOf(h) {
+    if (!handle || !h || h.kind !== 'directory' || typeof handle.resolve !== 'function') return null;
+    try { const parts = await handle.resolve(h); return parts ? parts.join('/') : null; } catch (e) { return null; }
+  }
+
   /* Folder for a project's files */
   function projectDir(boardId) {
     const board = Store.board(boardId || Canvas.boardId);
@@ -279,19 +285,21 @@ const Disk = (() => {
 
   /* ---------- background copy queue: the card shows at once, files follow (4 at a time) ---------- */
   const queue = [];
+  const PARALLEL = 8;   // Chrome checks each written file one by one; doing several at once hides most of that wait
   let active = 0, failNotified = false;
-  const busy = { done: 0, total: 0, failed: [] };
+  const busy = { done: 0, total: 0, failed: [], start: 0 };
   const busyListeners = [];
   const emitBusy = () => busyListeners.forEach((f) => { try { f(busy); } catch (e) { console.error(e); } });
   /* Copy a blob to path. unique: pick a free name when taken. Resolves to the path used, or null. */
   function copy(path, blob, unique = true) {
     return new Promise((res) => {
       queue.push({ path: cleanPath(path), blob, unique, res });
+      if (!busy.total) busy.start = Date.now();
       busy.total++; emitBusy(); pump();
     });
   }
   function pump() {
-    while (active < 4 && queue.length) {
+    while (active < PARALLEL && queue.length) {
       const j = queue.shift();
       active++;
       (async () => {
@@ -451,7 +459,7 @@ const Disk = (() => {
   return {
     init, choose, reconnect, disconnect, changed, save, flush, sync, checkForOutsideChanges,
     storeFile, readFile, removeFile, supported, isOn, onChange,
-    dirHandle, kindOf, freePath, release, newDir, projectDir, copy, list, walk, move, rename, trash, join, HIDDEN, TRASH,
+    dirHandle, kindOf, freePath, relativeOf, get root() { return handle; }, release, newDir, projectDir, copy, list, walk, move, rename, trash, join, HIDDEN, TRASH,
     onBusy: (fn) => busyListeners.push(fn),
     get busy() { return busy; },
     get state() { return state; }, get name() { return handle ? handle.name : ''; },

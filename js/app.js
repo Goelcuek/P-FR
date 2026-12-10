@@ -509,7 +509,13 @@ const App = (() => {
     let el = U.$('#busyPill');
     if (!b.total) { if (el) el.remove(); return; }
     if (!el) { el = U.el('<div id="busyPill"></div>'); document.body.appendChild(el); }
-    el.textContent = L('Copying to the data folder: {done} / {total}', { done: b.done, total: b.total });
+    let left = '';
+    const spent = (Date.now() - b.start) / 1000;
+    if (b.done >= 10 && spent > 3) {
+      const sec = Math.round(spent / b.done * (b.total - b.done));
+      left = ' · ' + (sec >= 90 ? L('about {n} min left', { n: Math.round(sec / 60) }) : L('about {n} s left', { n: Math.max(1, sec) }));
+    }
+    el.textContent = L('Copying to the data folder: {done} / {total}', { done: b.done, total: b.total }) + left;
   }
 
   function helpModal() {
@@ -614,6 +620,9 @@ const App = (() => {
           if (f) loose.files.push({ file: f, path: f.name });
           continue;
         }
+        // Already inside the data folder (moved there in Windows Explorer): show it as it is, nothing to copy
+        const linked = h && Disk.isOn() ? await Disk.relativeOf(h) : null;
+        if (linked) { groups.push({ name, files: [], link: linked, handle: h }); continue; }
         let files = null;
         if (h) { try { files = []; await walkHandle(h, '', files); } catch (e) { console.warn('folder handle failed', name, e); files = null; } }
         if (!files && r.entry) { try { files = []; await walk(r.entry, '', files); } catch (e) { console.warn('folder entry failed', name, e); files = null; } }
@@ -656,6 +665,21 @@ const App = (() => {
   }
   async function pickFolder(at) {
     if (view !== 'canvas') setView('canvas');
+    // With a data folder: the folder dialog starts there, and a folder chosen inside it is linked, not copied
+    if (Disk.isOn() && window.showDirectoryPicker) {
+      let h;
+      try { h = await window.showDirectoryPicker({ id: 'pfr-add', startIn: Disk.root, mode: 'read' }); } catch (e) { if (e && e.name === 'AbortError') return; h = null; }
+      if (h) {
+        const linked = await Disk.relativeOf(h);
+        if (linked === '') return toast(L('That is the data folder itself. Choose a folder inside it.'), { tone: 'bad' });
+        if (linked) return addGroups([{ name: h.name, files: [], link: linked, handle: h }], at);
+        const files = [];
+        await walkHandle(h, '', files);
+        if (!files.length) return toast(L('That folder is empty'));
+        const g = { name: h.name, files }; sortGroup(g);
+        return addGroups([g], at);
+      }
+    }
     const files = await folderPicker();
     if (!files.length) return;
     const groups = groupsFromPicked(files);
@@ -666,11 +690,15 @@ const App = (() => {
   /* ---------- uploads: one file -> its own card; several files or a folder -> one Folder tile ---------- */
   async function handleDrop(dt, at, targetId) {
     const groups = await readDrop(dt);
-    const total = groups.reduce((n, g) => n + g.files.length, 0);
+    const total = groups.reduce((n, g) => n + (g.link ? 1 : g.files.length), 0);
     if (!total) return groups.failed ? undefined : toast(L(groups.length ? 'That folder is empty' : 'Nothing to add'), { tone: groups.length ? '' : 'bad' });
     const target = targetId && Store.item(targetId);
-    const go = () => {
-      if (target && target.type === 'folder') return Explorer.addGroups(target.id, groups);
+    const go = async () => {
+      if (target && target.type === 'folder') {
+        // Dropped on a tile: a linked folder is copied into it like any other folder
+        for (const g of groups) if (g.link) { g.files = []; await walkHandle(g.handle, '', g.files); delete g.link; }
+        return Explorer.addGroups(target.id, groups);
+      }
       if (target && (target.type === 'image' || target.type === 'file') && total === 1 && !groups.some((g) => g.name)) return setFileOn(target.id, groups[0].files[0].file);
       return addGroups(groups, at);
     };
@@ -707,7 +735,7 @@ const App = (() => {
   async function addGroups(groups, at) {
     if (!Canvas.boardId) return;
     const loose = groups.find((g) => !g.name);
-    const folders = groups.filter((g) => g.name && g.files.length);
+    const folders = groups.filter((g) => g.name && (g.files.length || g.link));
     let { x, y } = at || Canvas.viewCenter();
     const created = [];
     let count = 0;
@@ -721,9 +749,16 @@ const App = (() => {
       count += loose.files.length; x += 500;
     }
     for (const g of folders) {
+      if (g.link) { created.push(createFolderCard(g.name, [], { x, y }, g.link)); x += 500; continue; }
       created.push(await folderTile(g.name, g.files, { x, y }));
       count += g.files.length; x += 500;
     }
+    if (folders.some((g) => g.link) && !count) {
+      Canvas.setSelection(created);
+      return toast(L(created.length === 1 ? 'Linked the folder from your data folder. Nothing was copied.' : 'Linked {n} folders from your data folder. Nothing was copied.', { n: created.length }));
+    }
+    // Many files: Windows Explorer copies far faster than the browser can
+    if (count >= 300) toast(L('Tip for big folders: move them into your data folder with Windows Explorer, then drag them from there onto the canvas. They are linked at once, without copying.'), { timeout: 15000 });
     if (!created.length) return;
     Canvas.setSelection(created);
     const nf = folders.length;
