@@ -620,6 +620,15 @@ const App = (() => {
           if (f) loose.files.push({ file: f, path: f.name });
           continue;
         }
+        // P-FR.exe window: the real path is known, so Windows copies the folder (or links it) at full speed
+        if (Companion.native && Disk.isOn() && r.file) {
+          const n = await Companion.droppedFolder(r.file);
+          if (n) {
+            if (n.rel === '') { toast(L('That is the data folder itself. Choose a folder inside it.'), { tone: 'bad' }); continue; }
+            groups.push(n.rel ? { name, files: [], link: n.rel, abs: n.abs } : { name, files: [], abs: n.abs });
+            continue;
+          }
+        }
         // Already inside the data folder (moved there in Windows Explorer): show it as it is, nothing to copy
         const linked = h && Disk.isOn() ? await Disk.relativeOf(h) : null;
         if (linked) { groups.push({ name, files: [], link: linked, handle: h }); continue; }
@@ -671,12 +680,9 @@ const App = (() => {
       if (!r) return;
       if (r.rel === '') return toast(L('That is the data folder itself. Choose a folder inside it.'), { tone: 'bad' });
       if (r.rel) return addGroups([{ name: r.name, files: [], link: r.rel }], at);
-      let job;
-      try { job = await Companion.api('import', { abs: r.abs, dest: Disk.projectDir(Canvas.boardId) + '/' + Zip.clean(r.name) }); } catch (e) { return toast(String(e.message || e), { tone: 'bad' }); }
-      const { x, y } = at || Canvas.viewCenter();
-      const id = createFolderCard(r.name, [], { x, y }, job.dest);
-      Canvas.setSelection([id]);
-      return Explorer.trackJob(id, job.job);
+      const id = await importFolder(r, at || Canvas.viewCenter());
+      if (id) Canvas.setSelection([id]);
+      return;
     }
     // With a data folder: the folder dialog starts there, and a folder chosen inside it is linked, not copied
     if (Disk.isOn() && window.showDirectoryPicker) {
@@ -701,14 +707,31 @@ const App = (() => {
   }
 
   /* ---------- uploads: one file -> its own card; several files or a folder -> one Folder tile ---------- */
+  /* Companion: Windows copies a folder from its real path into the project; the tile appears at once */
+  async function importFolder(r, at) {
+    let job;
+    try { job = await Companion.api('import', { abs: r.abs, dest: Disk.projectDir(Canvas.boardId) + '/' + Zip.clean(r.name) }); } catch (e) { toast(String(e.message || e), { tone: 'bad' }); return null; }
+    const id = createFolderCard(r.name, [], { x: at.x, y: at.y }, job.dest);
+    Explorer.trackJob(id, job.job);
+    return id;
+  }
+
   async function handleDrop(dt, at, targetId) {
-    const groups = await readDrop(dt);
-    const total = groups.reduce((n, g) => n + (g.link ? 1 : g.files.length), 0);
+    let groups = await readDrop(dt);
+    const total = groups.reduce((n, g) => n + (g.link || g.abs ? 1 : g.files.length), 0);
     if (!total) return groups.failed ? undefined : toast(L(groups.length ? 'That folder is empty' : 'Nothing to add'), { tone: groups.length ? '' : 'bad' });
     const target = targetId && Store.item(targetId);
     const go = async () => {
       if (target && target.type === 'folder') {
-        // Dropped on a tile: a linked folder is copied into it like any other folder
+        // Dropped on a tile: Windows copies folders with a known path; the rest is copied by the page
+        const byPath = groups.filter((g) => g.abs);
+        if (byPath.length) {
+          if (!target.dir) toast(L('Drop the folder on an empty part of the canvas instead.'), { tone: 'bad' });
+          else for (const g of byPath) await Explorer.importInto(target.id, g.abs, g.name);
+          groups = groups.filter((g) => !g.abs);
+          if (!groups.length) return;
+        }
+        // A linked folder is copied into it like any other folder
         for (const g of groups) if (g.link) { g.files = []; await walkHandle(g.handle, '', g.files); delete g.link; }
         return Explorer.addGroups(target.id, groups);
       }
@@ -748,7 +771,7 @@ const App = (() => {
   async function addGroups(groups, at) {
     if (!Canvas.boardId) return;
     const loose = groups.find((g) => !g.name);
-    const folders = groups.filter((g) => g.name && (g.files.length || g.link));
+    const folders = groups.filter((g) => g.name && (g.files.length || g.link || g.abs));
     let { x, y } = at || Canvas.viewCenter();
     const created = [];
     let count = 0;
@@ -763,6 +786,7 @@ const App = (() => {
     }
     for (const g of folders) {
       if (g.link) { created.push(createFolderCard(g.name, [], { x, y }, g.link)); x += 500; continue; }
+      if (g.abs) { const id = await importFolder(g, { x, y }); if (id) { created.push(id); x += 500; } continue; }
       created.push(await folderTile(g.name, g.files, { x, y }));
       count += g.files.length; x += 500;
     }

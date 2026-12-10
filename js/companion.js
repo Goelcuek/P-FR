@@ -1,4 +1,6 @@
-/* Companion mode: the app was started by pfr.py (window.PFR_COMPANION is set by it).
+/* Companion mode: the app was started by P-FR.exe or pfr.py (window.PFR_COMPANION is set by them).
+   With P-FR.exe the page runs inside its own Windows window (native): a dropped folder's real path
+   can then be handed over, so it is copied by Windows (or linked) instead of read by the page.
    Files are then read and written by the companion with real Windows paths, so there are no
    browser permission prompts, copying runs at Windows speed and files open in their own programs.
    The folder "handles" below behave like Chrome's FileSystemDirectoryHandle, so disk.js works unchanged. */
@@ -7,6 +9,8 @@
 const Companion = (() => {
   const C = window.PFR_COMPANION || null;
   const on = !!C;
+  const wv = window.chrome && window.chrome.webview;
+  const native = !!(on && C.native && wv);
   const H = () => ({ 'X-PFR-Token': C.token });
   const join = (...p) => p.filter(Boolean).join('/');
   const err = (name, msg) => Object.assign(new Error(msg || name), { name });
@@ -106,7 +110,49 @@ const Companion = (() => {
 
   const open = (path, action = 'open') => api('open', { path, action }).catch((e) => toast(L('Could not open: {err}', { err: e.message || e }), { tone: 'bad' }));
 
-  if (on) setInterval(() => { api('ping').catch(() => {}); }, 30000);   // keeps the companion running while the window is open
+  if (on && !native) setInterval(() => { api('ping').catch(() => {}); }, 30000);   // keeps the companion running while the window is open
 
-  return { on, api, read, write, rootHandle, chooseRoot, pickFolder, open, RDir, RFile };
+  /* Native window: ask it for the real path of a dropped file or folder. Resolves to null if it cannot tell. */
+  const waiting = new Map();
+  let seq = 0;
+  if (native) {
+    wv.addEventListener('message', (e) => {
+      const m = e.data || {};
+      const fn = waiting.get(m.id);
+      if (fn) { waiting.delete(m.id); fn(m.paths || []); }
+    });
+  }
+  function pathsOf(objs) {
+    if (!native || !wv.postMessageWithAdditionalObjects) return Promise.resolve([]);
+    return new Promise((res) => {
+      const id = ++seq;
+      waiting.set(id, res);
+      try { wv.postMessageWithAdditionalObjects({ id, op: 'paths' }, objs); } catch (e) { waiting.delete(id); res([]); return; }
+      setTimeout(() => { if (waiting.delete(id)) res([]); }, 3000);
+    });
+  }
+  /* A dropped folder (File object of the drop) -> { abs, name, rel } as the folder dialog would give, or null */
+  async function droppedFolder(file) {
+    const [p] = await pathsOf([file]);
+    if (!p) return null;
+    try { return await api('pick-folder', { path: p }); } catch (e) { return null; }
+  }
+
+  /* The window is being closed (P-FR.exe asks): save, warn about copies still running, then quit */
+  let closing = false;
+  window.PFR_closing = async () => {
+    if (closing) return;
+    closing = true;
+    try {
+      await Disk.save();
+      const server = await api('busy').then((b) => b.jobs, () => 0);
+      if ((Disk.busy && Disk.busy.total) || server) {
+        const ok = await App.askYesNo(L('Files are still being copied'), L('If you close now, the copy stops and some files will be missing. Close anyway?'), L('Close anyway'));
+        if (!ok) return;
+      }
+    } catch (e) { /* close anyway */ } finally { closing = false; }
+    api('quit').catch(() => {});
+  };
+
+  return { on, native, api, read, write, rootHandle, chooseRoot, pickFolder, open, droppedFolder, RDir, RFile };
 })();

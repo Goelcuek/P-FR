@@ -390,13 +390,19 @@ const Explorer = (() => {
     const it = Store.item(id);
     if (kind === 'folder' && Companion.on && it && isDisk(it) && Disk.isOn()) {
       const r = await Companion.pickFolder(L('Add folder…'));
-      if (!r) return;
-      const job = await Companion.api('import', { abs: r.abs, dest: join(it.dir, st(id).cwd, r.name) }).catch((e) => { toast(String(e.message || e), { tone: 'bad' }); return null; });
-      if (job) trackJob(id, job.job);
+      if (r) await importInto(id, r.abs, r.name);
       return;
     }
     const groups = kind === 'folder' ? App.groupsFromPicked(await App.folderPicker()) : [{ name: null, files: (await App.filePicker(true)).map((f) => ({ file: f, path: f.name })) }];
     if (groups.reduce((n, g) => n + g.files.length, 0)) addGroups(id, groups);
+  }
+
+  /* Companion: Windows copies a folder (by its real path) into the folder the tile is showing */
+  async function importInto(id, abs, name) {
+    const it = Store.item(id);
+    if (!it || !isDisk(it) || !Disk.isOn()) return;
+    const job = await Companion.api('import', { abs, dest: join(it.dir, st(id).cwd, Zip.clean(name)) }).catch((e) => { toast(String(e.message || e), { tone: 'bad' }); return null; });
+    if (job) trackJob(id, job.job);
   }
 
   /* Dropped or picked files go into the folder the tile is showing */
@@ -567,5 +573,5 @@ const Explorer = (() => {
     return Files.open(fileId);
   }
 
-  return { mount, load, addGroups, track, trackJob, exportZip, pick, refreshAll, openFile, cd, state: st };
+  return { mount, load, addGroups, importInto, track, trackJob, exportZip, pick, refreshAll, openFile, cd, state: st };
 })();

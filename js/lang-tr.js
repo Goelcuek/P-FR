@@ -906,4 +906,8 @@ Object.assign(TR, {
   "To use the same data on another computer, open the app there and choose the same folder (for example on a network drive). Avoid editing on two computers at the same time.": "Aynı verileri başka bir bilgisayarda kullanmak için uygulamayı orada açıp aynı klasörü seçin (ör. bir ağ sürücüsünde). Aynı anda iki bilgisayarda düzenleme yapmaktan kaçının.",
   "Chrome may ask once per session to allow editing the folder. Choose “Allow on every visit” if it is offered.": "Chrome her oturumda bir kez klasörü düzenleme izni isteyebilir. Sunulursa “Her ziyarette izin ver”i seçin.",
   "Disconnect": "Bağlantıyı kes",
+  "Close anyway": "Yine de kapat",
+  "Drop the folder on an empty part of the canvas instead.": "Klasörü bunun yerine tuvalin boş bir yerine bırakın.",
+  "Files are still being copied": "Dosyalar hâlâ kopyalanıyor",
+  "If you close now, the copy stops and some files will be missing. Close anyway?": "Şimdi kapatırsanız kopyalama durur ve bazı dosyalar eksik kalır. Yine de kapatılsın mı?",
 });

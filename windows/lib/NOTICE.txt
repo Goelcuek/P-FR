@@ -1,0 +1,8 @@
+Microsoft.Web.WebView2.Core.dll, Microsoft.Web.WebView2.WinForms.dll and runtimes\*\native\WebView2Loader.dll
+are from the Microsoft Edge WebView2 SDK (NuGet package Microsoft.Web.WebView2, version 1.0.3856.49),
+unchanged. They are redistributable under the SDK's license:
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3856.49/License
+
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+P-FR.exe uses them to show the app in its own window with the WebView2 runtime that is part of Windows.

@@ -6,20 +6,25 @@ No install, no server, no account. Open `index.html` in Chrome or Edge and start
 
 ## Getting started
 
-**Recommended: with full file access (needs Python 3.10+, nothing else).** Double-click **Start P-FR.cmd**. It runs `pfr.py`, which opens the app in a Chrome/Edge app window and does the file work a web page cannot do:
+**Recommended on Windows: P-FR.exe.** Double-click **P-FR.exe** in the P-FR folder. The app opens in its own window and does the file work a web page cannot do:
 
 - files open in their own program on the real file (Word, Excel, PDF reader, CAD…), one click, no prompts
-- **Folder** copies a folder with Windows' own copying (hundreds of files per second); a folder already inside the data folder is linked, not copied
-- the data folder is chosen with a normal Windows folder dialog; no browser permission prompts
+- **Folder**, or dragging a folder from Windows Explorer onto the canvas, copies it with Windows' own copying; a folder already inside the data folder is linked, not copied
+- the data folder is chosen with the normal Windows folder dialog; no browser permission prompts
 - **Export as ZIP** writes the ZIP where you choose
+- closing the window saves first, and warns if files are still being copied
 
-For a desktop icon: right-click **Start P-FR.cmd** → *Send to → Desktop (create shortcut)*. P-FR stops by itself a few minutes after you close its window. If something goes wrong at start, see `%APPDATA%\P-FR\companion.log`.
+It needs nothing installed: .NET Framework 4.8 and Microsoft Edge WebView2 are part of Windows 10 and 11. If WebView2 is missing, P-FR opens in an Edge app window instead. For a desktop icon: right-click **P-FR.exe** → *Send to → Desktop (create shortcut)*. Problems at start are written to `%APPDATA%\P-FR\companion.log`.
 
-Safety: `pfr.py` uses only Python's standard library and listens on 127.0.0.1 (this PC only). Each request needs a secret that only the app page receives, paths are kept inside your data folder, and programs/scripts (`.exe`, `.bat`, …) are never started, only shown in Windows Explorer.
+**Building P-FR.exe yourself** (for example after `git pull`, or if you prefer not to run the ready-made one): double-click **Build P-FR.cmd**. It uses the C# compiler that comes with Windows; nothing is downloaded. The code is in `windows\`.
 
-**Moving from the double-click version:** the app now runs at a different address, so the browser's own copy starts empty. If you used a data folder, just choose the same folder and everything loads. If not, first use **⋯ → Export everything** in the old version, then **Import backup** in the new one.
+Safety: P-FR.exe listens on 127.0.0.1 only (other computers cannot connect). Each request needs a secret that only the app page receives, paths are kept inside your data folder, and programs/scripts (`.exe`, `.bat`, …) are never started, only shown in Windows Explorer.
 
-**Without Python:** double-click `index.html` (Chrome/Edge). Everything works except opening files in their programs (needs the `tools` file opener, which uses PowerShell) and copying is slower.
+**With Python instead:** double-click **Start P-FR.cmd** (needs Python 3.10+). It runs `pfr.py`, which does the same file work in a Chrome/Edge app window. P-FR.exe and pfr.py share the same settings and data folder.
+
+**Moving from the double-click version:** the app runs at a different address, so the browser's own copy starts empty. If you used a data folder, just choose the same folder and everything loads. If not, first use **⋯ → Export everything** in the old version, then **Import backup** in the new one.
+
+**Without P-FR.exe or Python:** double-click `index.html` (Chrome/Edge). Everything works except opening files in their programs (needs the `tools` file opener, which uses PowerShell) and copying is slower.
 
 On first launch, pick a template or a blank canvas.
 
@@ -96,7 +101,9 @@ A folder that is already inside the data folder is **linked**: the tile appears 
 
 ### Opening files in Word, Excel and other programs
 
-A web page cannot start Word by itself, so P-FR comes with a small helper. Install it once per PC:
+With **P-FR.exe** (or Start P-FR.cmd) files open in their programs directly; nothing below is needed.
+
+When the app runs as a plain web page, it cannot start Word by itself, so P-FR comes with a small helper. Install it once per PC:
 
 1. Open the `tools` folder inside the P-FR folder and double-click **Install file opener.cmd**.
 2. When asked, choose your data folder. Then click **It is installed** in the app.
@@ -115,10 +122,13 @@ index.html          app shell
 css/app.css         styles (dark and light themes, responsive, print)
 js/util.js          helpers, toasts
 js/db.js            IndexedDB storage + file blobs (local copy)
-js/companion.js     talks to pfr.py (real file access) when started with Start P-FR.cmd
+js/companion.js     talks to P-FR.exe or pfr.py (real file access)
 js/disk.js          data folder: saves data and files into a folder you choose, background copying
 js/explorer.js      the Folder tile's file explorer, ZIP export, and the Word/Excel opener
-pfr.py              the companion: serves the app on 127.0.0.1 and does file work (Python standard library only)
+windows/            P-FR.exe source (C# 5, .NET Framework 4): Server.cs file work, App.cs window
+windows/lib/        Microsoft WebView2 SDK files (see windows/lib/NOTICE.txt)
+Build P-FR.cmd      builds P-FR.exe with the compiler that is part of Windows
+pfr.py              the Python companion: serves the app on 127.0.0.1 and does file work (Python standard library only)
 tools/              (browser-only mode) Windows helper that opens data-folder files in their programs (pfr: links)
 js/types.js         card types, fields, business rules (done / due / overdue / RPN / KPI)
 js/store.js         state, persistence, undo/redo
