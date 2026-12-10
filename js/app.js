@@ -53,6 +53,12 @@ const App = (() => {
     Store.on(() => Disk.changed());
     window.addEventListener('pagehide', () => Disk.flush());
     setInterval(() => Disk.checkForOutsideChanges(), 60000);
+    // Files still being copied into the data folder: warn before the window closes
+    Disk.onBusy(busyPill);
+    window.addEventListener('beforeunload', (e) => { if (Disk.busy.total) { e.preventDefault(); e.returnValue = ''; } });
+    // Back from Word or Windows Explorer: show the folders as they are now
+    let lastFocus = 0;
+    window.addEventListener('focus', () => { if (Date.now() - lastFocus > 1500) { lastFocus = Date.now(); Explorer.refreshAll(); } });
 
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -69,7 +75,7 @@ const App = (() => {
     updateBell();
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) Disk.flush();
-      else { checkReminders(); updateBell(); Disk.checkForOutsideChanges(); }
+      else { checkReminders(); updateBell(); Disk.checkForOutsideChanges(); Explorer.refreshAll(); }
     });
 
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -360,7 +366,9 @@ const App = (() => {
     U.$('#menuBtn').onclick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       menu(r.right - 240, r.bottom + 6, [
-        ...(Disk.supported() ? [{ label: Disk.isOn() ? L('Data folder: {name}', { name: Disk.name }) : L('Choose a data folder…'), fn: dataFolderModal }, { sep: true }] : []),
+        ...(Disk.supported() ? [{ label: Disk.isOn() ? L('Data folder: {name}', { name: Disk.name }) : L('Choose a data folder…'), fn: dataFolderModal }] : []),
+        ...(Disk.isOn() ? [{ label: L(Opener.ready() ? 'Opening files in Windows programs: on' : 'Open files in Word, Excel…: set up'), fn: () => Opener.setup() }] : []),
+        ...(Disk.supported() ? [{ sep: true }] : []),
         ...(Disk.isOn() ? [] : [{ label: L('Export everything (backup)'), fn: () => exportData(null) }]),
         ...(screen === 'board' ? [{ label: L('Export this project'), fn: () => exportData([Canvas.boardId]) }, { label: L('Project settings…'), fn: () => boardSettings(Canvas.boardId) }] : []),
         { label: L('Import backup…'), fn: importBackup },
@@ -480,13 +488,37 @@ const App = (() => {
     });
   }
 
+  /* One-line text question (rename, new folder). Resolves to the text, or null. */
+  function askText(title, value = '', okLabel) {
+    return new Promise((res) => {
+      const m = modal(`<h2>${U.esc(title)}</h2><input class="inp" data-k="v" value="${U.esc(value)}"><div class="modal-foot"><span class="spacer"></span><button class="btn ghost" data-a="c">${L("Cancel")}</button><button class="btn primary" data-a="ok">${U.esc(okLabel || L('OK'))}</button></div>`);
+      const inp = m.el.querySelector('input');
+      let done = false;
+      const fin = (v) => { if (done) return; done = true; obs.disconnect(); m.close(); res(v); };
+      const obs = new MutationObserver(() => { if (!m.el.isConnected) fin(null); });   // closed with Esc or a click outside
+      obs.observe(document.body, { childList: true });
+      m.el.querySelector('[data-a=c]').onclick = () => fin(null);
+      m.el.querySelector('[data-a=ok]').onclick = () => fin(inp.value);
+      inp.onkeydown = (e) => { if (e.key === 'Enter') fin(inp.value); };
+      // Like Windows: the name is selected, the extension is not
+      setTimeout(() => { inp.focus(); const dot = value.lastIndexOf('.'); inp.setSelectionRange(0, dot > 0 ? dot : value.length); });
+    });
+  }
+
+  function busyPill(b) {
+    let el = U.$('#busyPill');
+    if (!b.total) { if (el) el.remove(); return; }
+    if (!el) { el = U.el('<div id="busyPill"></div>'); document.body.appendChild(el); }
+    el.textContent = L('Copying to the data folder: {done} / {total}', { done: b.done, total: b.total });
+  }
+
   function helpModal() {
     const k = (a, b) => `<tr><td><kbd>${U.esc(L.maybe(a))}</kbd></td><td>${U.esc(L.maybe(b))}</td></tr>`;
     const m = modal(`<h2>${L("How it works")}</h2>
       <div class="grid2 help">
         <div>
           <h3>${L("Canvas")}</h3>
-          <table>${k('Drag background', 'Pan around')}${k('Wheel / pinch', 'Zoom')}${k('Shift + drag', 'Select an area')}${k('Double-click', 'New note at that spot')}${k('Right-click', 'Add / card menu')}${k('Drag the dot on a card', 'Link cards (drop on empty space to create a linked card)')}${k('Drop files', 'Photos → image cards, others → file cards')}${k('Ctrl + V', 'Paste screenshot, text or copied cards')}</table>
+          <table>${k('Drag background', 'Pan around')}${k('Wheel / pinch', 'Zoom')}${k('Shift + drag', 'Select an area')}${k('Double-click', 'New note at that spot')}${k('Right-click', 'Add / card menu')}${k('Drag the dot on a card', 'Link cards (drop on empty space to create a linked card)')}${k('Drop files or a folder', 'One file → its own card; several files or a folder → a Folder tile you can browse')}${k('Ctrl + V', 'Paste screenshot, text or copied cards')}</table>
           <h3>${L("Tips")}</h3>
           <ul class="small"><li>${U.esc(L('Click a status pill on a card to advance it.'))}</li><li>${U.esc(L('Moving a Zone moves everything inside it.'))}</li><li>${U.esc(L('Use Report for a printable weekly status (PDF).'))}</li><li>${U.esc(L('Everything saves automatically, in this browser. Use Menu → Export for backups or to move to another PC.'))}</li></ul>
         </div>
@@ -637,9 +669,22 @@ const App = (() => {
     const total = groups.reduce((n, g) => n + g.files.length, 0);
     if (!total) return groups.failed ? undefined : toast(L(groups.length ? 'That folder is empty' : 'Nothing to add'), { tone: groups.length ? '' : 'bad' });
     const target = targetId && Store.item(targetId);
-    if (target && target.type === 'folder') return addGroupsToFolder(target.id, groups);
-    if (target && (target.type === 'image' || target.type === 'file') && total === 1 && !groups.some((g) => g.name)) return setFileOn(target.id, groups[0].files[0].file);
-    return addGroups(groups, at);
+    const go = () => {
+      if (target && target.type === 'folder') return Explorer.addGroups(target.id, groups);
+      if (target && (target.type === 'image' || target.type === 'file') && total === 1 && !groups.some((g) => g.name)) return setFileOn(target.id, groups[0].files[0].file);
+      return addGroups(groups, at);
+    };
+    // The browser asks for one click before the app may write into the data folder again
+    if (Disk.state === 'permission') {
+      return toast(L('Your data folder needs one click to reconnect before the files can be copied into it.'), {
+        timeout: 20000,
+        actions: [
+          { label: L('Connect and add'), primary: true, fn: () => Disk.reconnect().then(go) },
+          { label: L('Keep in this browser only'), fn: go },
+        ],
+      });
+    }
+    return go();
   }
 
   async function addFiles(files, at) { return addGroups([{ name: null, files: files.map((f) => ({ file: f, path: f.name })) }], at); }
@@ -672,23 +717,34 @@ const App = (() => {
       if (id) { created.push(id); count++; x += 280; }
     } else if (loose && loose.files.length > 1) {
       const title = L('Files · {d}', { d: U.fmtDate(U.todayStr()) });
-      const files = await storeEntries(loose.files, '', title);
-      created.push(createFolderCard(title, files, { x, y }));
-      count += files.length; x += 380;
+      created.push(await folderTile(title, loose.files, { x, y }));
+      count += loose.files.length; x += 500;
     }
     for (const g of folders) {
-      const files = await storeEntries(g.files, '', g.name);
-      created.push(createFolderCard(g.name, files, { x, y }));
-      count += files.length; x += 380;
+      created.push(await folderTile(g.name, g.files, { x, y }));
+      count += g.files.length; x += 500;
     }
     if (!created.length) return;
     Canvas.setSelection(created);
     const nf = folders.length;
+    if (Disk.isOn() && (nf || count > 1)) return;   // the tile shows the copy progress
     toast(nf ? L(nf > 1 ? 'Added {n} files from {f} folders' : 'Added {n} files from 1 folder', { n: count, f: nf }) : L(count === 1 ? 'Added 1 file' : 'Added {n} files', { n: count }));
   }
 
-  function createFolderCard(title, files, pos) {
-    const it = newItem(Canvas.boardId, 'folder', { x: Math.round(pos.x), y: Math.round(pos.y), title, files, z: Store.maxZ(Canvas.boardId) + 1 });
+  /* A Folder tile. With a data folder: the files are copied into Files/<project>/<name> in the
+     background and the tile shows that folder. Without: the files are kept in the browser. */
+  async function folderTile(title, files, pos) {
+    if (Disk.isOn()) {
+      const dir = await Disk.newDir(Disk.projectDir(Canvas.boardId) + '/' + title);
+      const id = createFolderCard(title, [], pos, dir);
+      Explorer.track(id, files.map((f) => Disk.copy(Disk.join(dir, f.path), f.file, false)));
+      return id;
+    }
+    return createFolderCard(title, await storeEntries(files, '', title), pos);
+  }
+
+  function createFolderCard(title, files, pos, dir) {
+    const it = newItem(Canvas.boardId, 'folder', { x: Math.round(pos.x), y: Math.round(pos.y), title, files, ...(dir ? { dir } : {}), z: Store.maxZ(Canvas.boardId) + 1 });
     Store.create('items', it, { label: 'Upload' });
     return it.id;
   }
@@ -708,10 +764,11 @@ const App = (() => {
   }
 
   /* Add dropped/picked groups into an existing Folder tile. Folders keep their name as a subfolder. */
-  async function addGroupsToFolder(itemId, groups) {
+  async function addGroupsToFolder(itemId, groups, sub = '') {
     const it = Store.item(itemId); if (!it) return;
+    if (it.dir) return Explorer.addGroups(itemId, groups, sub || undefined);
     let added = [];
-    for (const g of groups) added = added.concat(await storeEntries(g.files, g.name ? g.name + '/' : '', it.title || L('Files')));
+    for (const g of groups) added = added.concat(await storeEntries(g.files, (sub ? sub + '/' : '') + (g.name ? g.name + '/' : ''), it.title || L('Files')));
     if (!added.length) return;
     const cur = Store.item(itemId).files || [];
     const taken = new Set(cur.map((f) => f.path));
@@ -729,15 +786,7 @@ const App = (() => {
     toast(L(added.length === 1 ? 'Added 1 file' : 'Added {n} files', { n: added.length }));
   }
 
-  async function addToFolder(itemId, kind) {
-    if (kind === 'folder') {
-      const files = await folderPicker();
-      if (files.length) addGroupsToFolder(itemId, groupsFromPicked(files));
-    } else {
-      const files = await filePicker(true);
-      if (files.length) addGroupsToFolder(itemId, [{ name: null, files: files.map((f) => ({ file: f, path: f.name })) }]);
-    }
-  }
+  const addToFolder = (itemId, kind) => Explorer.pick(itemId, kind);
   function addToFolderMenu(itemId, x, y) {
     menu(x, y, [{ label: L('Add files…'), fn: () => addToFolder(itemId, 'files') }, { label: L('Add folder…'), fn: () => addToFolder(itemId, 'folder') }]);
   }
@@ -756,25 +805,7 @@ const App = (() => {
       .map((f) => ({ ...f, rel: root + '/' + (sub ? f.path.slice(sub.length + 1) : f.path) }));
   }
 
-  async function downloadFolder(itemId, sub) {
-    const it = Store.item(itemId); if (!it) return;
-    const list = folderEntries(it, sub);
-    if (!list.length) return toast(L('That folder is empty'));
-    const close = toast(L('Preparing ZIP…'), { timeout: 0 });
-    try {
-      const entries = [];
-      for (const f of list) {
-        const rec = await Files.get(f.id);
-        if (rec) entries.push({ path: f.rel, blob: rec.blob, date: f.added || rec.added });
-      }
-      const zip = await Zip.build(entries);
-      U.download(list[0].rel.split('/')[0] + '.zip', zip);
-      toast(L('ZIP ready: {n} files. Open it in Windows Explorer or choose "Extract all".', { n: entries.length }), { timeout: 6000 });
-    } catch (e) {
-      console.error(e);
-      toast(L('Could not create the ZIP: {err}', { err: e.message || e }), { tone: 'bad' });
-    } finally { close(); }
-  }
+  const downloadFolder = (itemId, sub) => Explorer.exportZip(itemId, [sub || '']);
 
   /* Write the tree straight into a folder the user picks (Chrome / Edge). */
   async function saveFolderTo(itemId, sub) {
@@ -1097,6 +1128,7 @@ const App = (() => {
         <div><b>P-FR data.json</b> · ${U.esc(L('projects, cards and links'))}</div>
         <div><b>Files/&lt;${U.esc(L('project'))}&gt;/</b> · ${U.esc(L('every uploaded file as a normal file; folder tiles keep their subfolders'))}</div>
         <div><b>P-FR history/</b> · ${U.esc(L('a copy of the data file for each of the last 14 days'))}</div>
+        <div><b>P-FR deleted/</b> · ${U.esc(L('files and folders you delete in a tile, by date, so nothing is lost by mistake'))}</div>
       </div>
       <p class="muted small">${U.esc(L('To use the same data on another computer, open the app there and choose the same folder (for example on a network drive). Avoid editing on two computers at the same time.'))}</p>
       <p class="muted small">${U.esc(L('Chrome may ask once per session to allow editing the folder. Choose “Allow on every visit” if it is offered.'))}</p>
@@ -1110,7 +1142,7 @@ const App = (() => {
   async function exportData(boardIds) {
     const boards = boardIds ? boardIds.map(Store.board).filter(Boolean) : [...Store.data.boards.values()];
     const ids = new Set(boards.map((b) => b.id));
-    const items = Store.allItems().filter((i) => ids.has(i.boardId));
+    let items = Store.allItems().filter((i) => ids.has(i.boardId));
     const edges = [...Store.data.edges.values()].filter((e) => ids.has(e.boardId));
     const fileIds = new Set();
     for (const it of items) for (const f of Rules.fileRefs(it)) fileIds.add(f);
@@ -1120,7 +1152,23 @@ const App = (() => {
       const r = await Files.get(id);
       if (r) files.push({ id: r.id, name: r.name, type: r.type, size: r.size, added: r.added, data: await U.blobToDataURL(r.blob) });
     }
+    // Folder tiles kept in the data folder: pack their files too, so the backup is complete
+    let skipped = 0;
+    items = await Promise.all(items.map(async (it) => {
+      if (!it.dir) return it;
+      if (!Disk.isOn()) { skipped++; return it; }
+      const list = await Disk.walk(it.dir).catch(() => []);
+      const entries = [];
+      for (const f of list) {
+        const id = U.uid();
+        files.push({ id, name: f.file.name, type: f.file.type || '', size: f.file.size, added: f.file.lastModified, data: await U.blobToDataURL(f.file) });
+        entries.push({ id, path: f.rel, size: f.file.size, type: f.file.type || '', added: f.file.lastModified });
+      }
+      const { dir, ...rest } = it;
+      return { ...rest, files: entries };
+    }));
     done();
+    if (skipped) toast(L('{n} folder tiles were exported without their files because the data folder is not connected.', { n: skipped }), { tone: 'bad', timeout: 9000 });
     const payload = { app: 'pfr', version: 1, exported: new Date().toISOString(), boards, items, edges, files };
     const name = boards.length === 1 ? boards[0].name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') : 'all-projects';
     U.download(`pfr-${name}-${U.todayStr()}.json`, JSON.stringify(payload), 'application/json');
@@ -1182,7 +1230,7 @@ const App = (() => {
 
   return {
     boot, openBoard, showHome, setView, select, focusItem, selectionChanged, menu, typeMenu, hideMenus, lightbox,
-    askYesNo, dataFolderModal, addFiles, handleDrop, readDrop, pickFolder, downloadFolder, saveFolderTo, addToFolder, addToFolderMenu, addGroupsToFolder, removeFromFolder, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
+    askYesNo, askText, modal, confirmModal, folderPicker, filePicker, groupsFromPicked, dataFolderModal, addFiles, handleDrop, readDrop, pickFolder, downloadFolder, saveFolderTo, addToFolder, addToFolderMenu, addGroupsToFolder, removeFromFolder, setFileOn, pickFileFor, pickFiles, attachTo, attachFiles, refreshOwners, askNotify, undo, redo,
     get spaceDown() { return spaceDown; },
     get tool() { return 'pan'; },
     get view() { return view; },

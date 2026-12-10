@@ -18,7 +18,7 @@ const Disk = (() => {
   const isOn = () => state === 'connected';
   const onChange = (fn) => listeners.push(fn);
   const emit = () => listeners.forEach((f) => { try { f(state); } catch (e) { console.error(e); } });
-  const setState = (s) => { state = s; emit(); };
+  const setState = (s) => { state = s; dirCache.clear(); emit(); };
   const clean = (s) => Zip.clean(String(s || '').trim()) || '_';
 
   /* ---------- startup ---------- */
@@ -71,6 +71,7 @@ const Disk = (() => {
     const close = toast(L('Copying your projects and files into “{name}”…', { name: dir.name }), { timeout: 0 });
     try {
       await writeAllFiles();
+      await adoptFolders();
       await save(true);
       toast(L('Everything is now saved in the folder “{name}”.', { name: dir.name }), { timeout: 6000 });
     } catch (e) { fail(e); } finally { close(); }
@@ -164,9 +165,9 @@ const Disk = (() => {
     const synced = Number(localStorage.getItem('pfr-disk-synced') || 0);
     const localChanged = Number(localStorage.getItem('pfr-local-changed') || 0);
     await writeAllFiles();   // files added while the folder was not connected
-    if (!d) return save(true);
+    if (!d) { await adoptFolders(); return save(true); }
     lastWritten = d._modified;
-    if (d.savedAt <= synced) { if (localChanged > synced) return save(true); return; }  // nothing new in the folder
+    if (d.savedAt <= synced) { await adoptFolders(); if (localChanged > synced) return save(true); return; }  // nothing new in the folder
     // The folder has newer data (another computer, or this browser was reset)
     if (localChanged > synced && synced) {
       const useFolder = await App.askYesNo(
@@ -204,27 +205,57 @@ const Disk = (() => {
     } catch (e) { /* folder unreachable for now */ }
   }
 
-  /* ---------- files ---------- */
+  /* ---------- files and folders ---------- */
+  const TRASH = 'P-FR deleted';
+  const HIDDEN = /^(~\$|\.~lock|Thumbs\.db$|desktop\.ini$|\.DS_Store$)|\.crswap$/i;
+  const trim = (p) => String(p || '').replace(/^\/+|\/+$/g, '');
+  const join = (...p) => p.map(trim).filter(Boolean).join('/');
+  const dirCache = new Map();   // relative folder path -> Promise<FileSystemDirectoryHandle>
+
+  /* Folder handle for a path inside the data folder (cached; create makes missing folders) */
+  async function dirHandle(path, create = false) {
+    path = trim(path);
+    if (!handle) throw Object.assign(new Error(L('No data folder')), { name: 'NotFoundError' });
+    if (!path) return handle;
+    if (dirCache.has(path)) { try { return await dirCache.get(path); } catch (e) { dirCache.delete(path); } }
+    const i = path.lastIndexOf('/');
+    const p = dirHandle(i < 0 ? '' : path.slice(0, i), create).then((d) => d.getDirectoryHandle(path.slice(i + 1), { create }));
+    dirCache.set(path, p);
+    try { return await p; } catch (e) { dirCache.delete(path); throw e; }
+  }
+  const forget = (prefix) => { for (const k of [...dirCache.keys()]) if (k === prefix || k.startsWith(prefix + '/')) dirCache.delete(k); };
+
   async function dirFor(path, create = true) {
-    const parts = path.split('/');
-    let d = handle;
-    for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create });
-    return { dir: d, name: parts[parts.length - 1] };
+    path = trim(path);
+    const i = path.lastIndexOf('/');
+    return { dir: await dirHandle(i < 0 ? '' : path.slice(0, i), create), name: path.slice(i + 1) };
   }
 
-  /* Choose a free path under Files/<project>/ for a new file */
-  async function pathFor(rel) {
-    const board = Store.board(Canvas.boardId);
-    const base = 'Files/' + clean(board ? board.name : L('Files')) + '/' + rel.split('/').map(clean).join('/');
-    let p = base, k = 2;
-    const dot = base.lastIndexOf('.') > base.lastIndexOf('/') ? base.lastIndexOf('.') : base.length;
-    for (;;) {
-      const { dir, name } = await dirFor(p);
-      const taken = await dir.getFileHandle(name).then(() => true, () => false);
-      if (!taken) return p;
-      p = base.slice(0, dot) + ` (${k++})` + base.slice(dot);
+  /* 'file' | 'dir' | null */
+  async function kindOf(path) {
+    let dir, name;
+    try { ({ dir, name } = await dirFor(path, false)); } catch (e) { return null; }
+    try { await dir.getFileHandle(name); return 'file'; } catch (e) { /* not a file */ }
+    try { await dir.getDirectoryHandle(name); return 'dir'; } catch (e) { /* not a folder */ }
+    return null;
+  }
+
+  /* A free name like Windows does: "name (2).pdf". Names in use by queued copies count as taken. */
+  const reserved = new Set();
+  async function freePath(base, isDir) {
+    base = trim(base);
+    const slash = base.lastIndexOf('/');
+    const dot = !isDir && base.lastIndexOf('.') > slash + 1 ? base.lastIndexOf('.') : base.length;
+    // Claim the name before looking at the disk, so copies running side by side never pick the same one
+    for (let k = 1; ; k++) {
+      const p = k === 1 ? base : base.slice(0, dot) + ` (${k})` + base.slice(dot);
+      if (reserved.has(p.toLowerCase())) continue;
+      reserved.add(p.toLowerCase());
+      if (!(await kindOf(p))) return p;
+      reserved.delete(p.toLowerCase());
     }
   }
+  const release = (p) => reserved.delete(String(p).toLowerCase());
 
   async function writeBlob(path, blob) {
     const { dir, name } = await dirFor(path);
@@ -232,14 +263,67 @@ const Disk = (() => {
     await w.write(blob); await w.close();
   }
 
-  /* After Files.add: put a copy in the folder; returns the path used (stored on the file record) */
-  async function storeFile(rec, rel) {
-    if (!isOn()) return null;
-    try {
-      const path = await pathFor(rel || rec.name);
-      await writeBlob(path, rec.blob);
-      return path;
-    } catch (e) { fail(e); return null; }
+  /* Folder for a project's files */
+  function projectDir(boardId) {
+    const board = Store.board(boardId || Canvas.boardId);
+    return 'Files/' + clean(board ? board.name : L('Files'));
+  }
+  const cleanPath = (rel) => trim(rel).split('/').map(clean).join('/');
+
+  /* Create a new, unused folder (for a new Folder tile) and return its path */
+  async function newDir(base) {
+    const p = await freePath(cleanPath(base), true);
+    try { await dirHandle(p, true); } finally { release(p); }
+    return p;
+  }
+
+  /* ---------- background copy queue: the card shows at once, files follow (4 at a time) ---------- */
+  const queue = [];
+  let active = 0, failNotified = false;
+  const busy = { done: 0, total: 0, failed: [] };
+  const busyListeners = [];
+  const emitBusy = () => busyListeners.forEach((f) => { try { f(busy); } catch (e) { console.error(e); } });
+  /* Copy a blob to path. unique: pick a free name when taken. Resolves to the path used, or null. */
+  function copy(path, blob, unique = true) {
+    return new Promise((res) => {
+      queue.push({ path: cleanPath(path), blob, unique, res });
+      busy.total++; emitBusy(); pump();
+    });
+  }
+  function pump() {
+    while (active < 4 && queue.length) {
+      const j = queue.shift();
+      active++;
+      (async () => {
+        let used = null;
+        try {
+          if (!isOn()) throw Object.assign(new Error(L('The data folder is not connected')), { name: 'NotAllowedError' });
+          used = j.unique ? await freePath(j.path, false) : j.path;
+          await writeBlob(used, j.blob);
+          return used;
+        } catch (e) {
+          console.warn('copy failed', j.path, e);
+          busy.failed.push(U.baseName(j.path));
+          if (!failNotified && e && /NotAllowed|NotFound|Security|QuotaExceeded/.test(e.name)) { failNotified = true; fail(e); }
+          return null;
+        } finally { if (used) release(used); }
+      })().then((used) => {
+        active--; busy.done++;
+        j.res(used);
+        if (!active && !queue.length) {
+          const failed = busy.failed;
+          busy.done = busy.total = 0; busy.failed = []; failNotified = false;
+          if (failed.length) toast(L('{n} files could not be copied to the data folder: {names}', { n: failed.length, names: failed.slice(0, 5).join(', ') + (failed.length > 5 ? ', …' : '') }), { tone: 'bad', timeout: 12000 });
+        }
+        emitBusy(); pump();
+      });
+    }
+  }
+
+  /* After Files.add: put a copy in the project's folder in the background. Resolves to the path used. */
+  function storeFile(rec, rel, boardId) {
+    if (!isOn()) return Promise.resolve(null);
+    return copy(projectDir(boardId) + '/' + cleanPath(rel || rec.name), rec.blob, true);
   }
 
   async function readFile(path) {
@@ -252,22 +336,109 @@ const Disk = (() => {
     try { const { dir, name } = await dirFor(path, false); await dir.removeEntry(name); } catch (e) { /* already gone */ }
   }
 
+  /* Contents of a folder: [{ name, dir, size, modified, type }] (lock files and swap files hidden) */
+  async function list(path) {
+    const d = await dirHandle(path, false);
+    const out = [];
+    for await (const h of d.values()) {
+      if (HIDDEN.test(h.name)) continue;
+      if (h.kind === 'directory') { out.push({ name: h.name, dir: true }); continue; }
+      let f = null;
+      try { f = await h.getFile(); } catch (e) { /* locked or vanished */ }
+      out.push({ name: h.name, dir: false, size: f ? f.size : 0, modified: f ? f.lastModified : 0, type: f ? f.type : '' });
+    }
+    return out;
+  }
+
+  /* Every file under path: [{ rel, file }] with rel relative to path */
+  async function walk(path, prefix = '', out = []) {
+    const d = await dirHandle(path, false);
+    for await (const h of d.values()) {
+      if (HIDDEN.test(h.name)) continue;
+      if (h.kind === 'directory') await walk(join(path, h.name), prefix + h.name + '/', out);
+      else { try { out.push({ rel: prefix + h.name, file: await h.getFile() }); } catch (e) { /* skip locked */ } }
+    }
+    return out;
+  }
+
+  /* Move or rename (same folder or another). Uses handle.move when the browser has it, else copy + delete. */
+  async function move(src, dest) {
+    src = trim(src); dest = trim(dest);
+    const kind = await kindOf(src);
+    if (!kind) throw new Error(L('Not found: {name}', { name: src }));
+    const from = await dirFor(src, false);
+    const to = await dirFor(dest, true);
+    const h = kind === 'file' ? await from.dir.getFileHandle(from.name) : await from.dir.getDirectoryHandle(from.name);
+    let moved = false;
+    if (typeof h.move === 'function') {
+      try { await h.move(to.dir, to.name); moved = true; } catch (e) { console.warn('move() not possible, copying instead', e); }
+    }
+    if (!moved) {
+      if (kind === 'file') await writeBlob(dest, await h.getFile());
+      else {
+        await dirHandle(dest, true);
+        for (const f of await walk(src)) await writeBlob(join(dest, f.rel), f.file);
+      }
+      await from.dir.removeEntry(from.name, { recursive: true });
+    }
+    forget(src); forget(dest);
+  }
+
+  async function rename(path, newName) {
+    path = trim(path);
+    const i = path.lastIndexOf('/');
+    const dest = join(i < 0 ? '' : path.slice(0, i), clean(newName));
+    if (dest.toLowerCase() === path.toLowerCase() && dest !== path) {
+      // Only the letter case changes: go through a temporary name
+      const tmp = path + '.renaming';
+      await move(path, tmp); await move(tmp, dest); return dest;
+    }
+    if (await kindOf(dest)) throw new Error(L('“{name}” already exists here', { name: clean(newName) }));
+    await move(path, dest);
+    return dest;
+  }
+
+  /* Deleting never destroys: it moves into "P-FR deleted/<date>/" inside the data folder */
+  async function trash(path) {
+    path = trim(path);
+    const kind = await kindOf(path);
+    if (!kind) return null;
+    const dest = await freePath(join(TRASH, U.todayStr(), path.replace(/^Files\//, '')), kind === 'dir');
+    try { await move(path, dest); } finally { release(dest); }
+    return dest;
+  }
+
   /* Copy files that are only in the browser into the folder (first connect, or after an import) */
   async function writeAllFiles() {
     const owner = new Map();
     for (const it of Store.allItems()) for (const id of Rules.fileRefs(it)) owner.set(id, it);
+    const jobs = [];
     for (const rec of await DB.all('files')) {
       if (rec.disk || !rec.blob) continue;
       const it = owner.get(rec.id);
-      const board = it && Store.board(it.boardId);
       const entry = it && it.type === 'folder' ? (it.files || []).find((f) => f.id === rec.id) : null;
       const rel = entry ? `${it.title || L('Files')}/${entry.path}` : rec.name;
-      const base = 'Files/' + clean(board ? board.name : L('Files')) + '/' + rel.split('/').map(clean).join('/');
-      let p = base, k = 2;
-      const dot = base.lastIndexOf('.') > base.lastIndexOf('/') ? base.lastIndexOf('.') : base.length;
-      while (await readFile(p)) p = base.slice(0, dot) + ` (${k++})` + base.slice(dot);
-      await writeBlob(p, rec.blob);
-      await DB.put('files', { ...rec, disk: p });
+      jobs.push(copy(projectDir(it && it.boardId) + '/' + cleanPath(rel), rec.blob, true).then(async (p) => {
+        if (p) await DB.put('files', { ...(await DB.get('files', rec.id)), disk: p });
+      }));
+    }
+    await Promise.all(jobs);
+    if (jobs.length && isOn()) { dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(() => save(), 1500); }
+  }
+
+  /* Folder tiles made before they were kept as real folders: point them at their folder on disk */
+  async function adoptFolders() {
+    for (const it of Store.allItems()) {
+      if (it.type !== 'folder' || it.dir || !(it.files || []).length) continue;
+      const base = projectDir(it.boardId) + '/' + clean(it.title || L('Files'));
+      let ok = true;
+      for (const f of it.files) {
+        const rec = await DB.get('files', f.id);
+        if (!rec || rec.disk !== base + '/' + cleanPath(f.path)) { ok = false; break; }
+      }
+      if (!ok || !(await kindOf(base))) continue;
+      for (const f of it.files) await DB.del('files', f.id);   // the browser copy only; the files stay in the folder
+      Store.update('items', it.id, { dir: base, files: [] }, { history: false });
     }
   }
 
@@ -280,6 +451,9 @@ const Disk = (() => {
   return {
     init, choose, reconnect, disconnect, changed, save, flush, sync, checkForOutsideChanges,
     storeFile, readFile, removeFile, supported, isOn, onChange,
+    dirHandle, kindOf, freePath, release, newDir, projectDir, copy, list, walk, move, rename, trash, join, HIDDEN, TRASH,
+    onBusy: (fn) => busyListeners.push(fn),
+    get busy() { return busy; },
     get state() { return state; }, get name() { return handle ? handle.name : ''; },
   };
 })();

@@ -82,21 +82,9 @@ const Cards = (() => {
   function folderSummary(tree) {
     return [L(tree.count === 1 ? '1 file' : '{n} files', { n: tree.count }), tree.folders ? L(tree.folders === 1 ? '1 folder' : '{n} folders', { n: tree.folders }) : '', U.fmtBytes(tree.size)].filter(Boolean).join(' · ');
   }
-  function folderCard(it, max = 14) {
-    const files = it.files || [];
-    if (!files.length) return `<div class="img-empty" data-act="addfiles">${esc(L('Click to add files or a folder'))}</div>`;
-    const tree = U.fileTree(files);
-    // The tile shows the top level only; the side panel has the full tree
-    const rows = treeRows(tree, 0, [], 1);
-    let h = `<div class="fl-sum">${esc(folderSummary(tree))}</div><ul class="fl-tree">`;
-    for (const r of rows.slice(0, max)) {
-      const pad = `style="padding-left:${r.depth * 14}px"`;
-      h += r.dir
-        ? `<li class="fl-dir" ${pad}>${U.icon('folder')}<span class="nm">${esc(r.name)}</span><span class="muted">${esc(L(r.count === 1 ? '1 file' : '{n} files', { n: r.count }))}</span></li>`
-        : `<li class="fl-file" ${pad} data-act="openfile" data-fid="${esc(r.f.id)}" title="${esc(r.f.path)}"><span class="ext">${esc(U.extLabel(r.name, r.f.type))}</span><span class="nm">${esc(r.name)}</span><span class="muted">${esc(U.fmtBytes(r.f.size))}</span></li>`;
-    }
-    if (rows.length > max) h += `<li class="more">${esc(L('+ {n} more', { n: rows.length - max }))}</li>`;
-    return h + `</ul><button class="btn xs" data-act="zip">${U.icon('download')}${esc(L('Download all'))}</button>`;
+  /* The explorer (js/explorer.js) fills .fx after the card is drawn */
+  function folderCard(it) {
+    return `<div class="fx" data-act="fx"></div>`;
   }
 
   function html(it) {
@@ -191,7 +179,7 @@ const Cards = (() => {
         break;
       }
       case 'folder':
-        h += folderCard(it) + body(it, 100);
+        h += body(it, 100) + folderCard(it);
         break;
       case 'file':
         h += it.fileId

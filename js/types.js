@@ -103,7 +103,7 @@ const TYPES = {
     labels: { body: L('Caption') },
   },
   folder: {
-    label: L('Folder'), icon: '', color: '#5a6472', w: 340, desc: L('Many files in one tile, with their folders kept'),
+    label: L('Folder'), icon: '', color: '#5a6472', w: 480, h: 340, desc: L('Many files in one tile, with their folders kept'),
     defaults: () => ({ files: [], body: '' }),
     fields: ['title', 'filelist', 'body', 'tags'],
     labels: { body: L('Comment') },

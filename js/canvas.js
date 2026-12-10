@@ -32,10 +32,15 @@ const Canvas = (() => {
     wrap.addEventListener('dblclick', onDbl);
     wrap.addEventListener('click', onClick);
     wrap.addEventListener('contextmenu', onContext);
-    wrap.addEventListener('dragover', (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); wrap.classList.add('drop'); } });
-    wrap.addEventListener('dragleave', (e) => { if (e.target === wrap) wrap.classList.remove('drop'); });
+    const dropInto = (el) => { U.$$('.card.drop-into').forEach((c) => { if (c !== el) c.classList.remove('drop-into'); }); if (el) el.classList.add('drop-into'); };
+    wrap.addEventListener('dragover', (e) => {
+      if (!e.dataTransfer.types.includes('Files')) return;
+      e.preventDefault(); wrap.classList.add('drop');
+      dropInto(e.target.closest && e.target.closest('.card.t-folder'));
+    });
+    wrap.addEventListener('dragleave', (e) => { if (e.target === wrap) { wrap.classList.remove('drop'); dropInto(null); } });
     wrap.addEventListener('drop', (e) => {
-      wrap.classList.remove('drop');
+      wrap.classList.remove('drop'); dropInto(null);
       if (!e.dataTransfer.types.includes('Files')) return;
       e.preventDefault();
       const target = e.target.closest && e.target.closest('.card');
@@ -106,12 +111,13 @@ const Canvas = (() => {
     el.style.left = it.x + 'px';
     el.style.top = it.y + 'px';
     el.style.width = (it.w || T.w) + 'px';
-    el.style.height = it.type === 'frame' || it.type === 'image' ? (it.h || T.h) + 'px' : '';
+    el.style.height = FIXED_H.has(it.type) ? (it.h || T.h) + 'px' : '';
     el.style.zIndex = it.type === 'frame' ? '1' : String(Math.max(3, 10 + Math.round(it.z || 0)));
     el.style.setProperty('--tc', T.color);
     if (it.type === 'note' || it.type === 'frame') el.style.setProperty('--sw', SWATCHES[it.color] || SWATCHES.yellow);
     el.innerHTML = Cards.html(it) + (it.type === 'frame' ? '' : '<div class="conn" title="' + U.esc(L('Drag to link to another card')) + '"></div>') + '<div class="rsz" title="' + U.esc(L('Resize')) + '"></div>';
     Files.hydrate(el);
+    if (it.type === 'folder') Explorer.mount(el, it);
     scheduleEdges();
     scheduleMini();
   }
@@ -189,11 +195,13 @@ const Canvas = (() => {
     if (flash) { const el = els.get(id); if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
   }
 
+  const FIXED_H = new Set(['frame', 'image', 'folder']);   // cards whose height is set by resizing
+  const MIN = { folder: { w: 300, h: 200 } };
   function rectOf(it) {
     const el = els.get(it.id);
     const T = TYPES[it.type];
     const w = it.w || T.w;
-    const h = (it.type === 'frame' || it.type === 'image') ? (it.h || T.h) : (el ? el.offsetHeight : 120);
+    const h = FIXED_H.has(it.type) ? (it.h || T.h) : (el ? el.offsetHeight : 120);
     return { x: it.x, y: it.y, w, h };
   }
 
@@ -441,8 +449,9 @@ const Canvas = (() => {
       }
       case 'resize': {
         const it = Store.item(drag.id); const el = els.get(drag.id);
-        el.style.width = Math.max(160, snap(drag.w + dx / vp.z)) + 'px';
-        if (it.type === 'frame' || it.type === 'image') el.style.height = Math.max(80, snap(drag.h + dy / vp.z)) + 'px';
+        const mn = MIN[it.type] || { w: 160, h: 80 };
+        el.style.width = Math.max(mn.w, snap(drag.w + dx / vp.z)) + 'px';
+        if (FIXED_H.has(it.type)) el.style.height = Math.max(mn.h, snap(drag.h + dy / vp.z)) + 'px';
         scheduleEdges();
         break;
       }
@@ -518,7 +527,7 @@ const Canvas = (() => {
       case 'resize': {
         const el = els.get(d.id); const it = Store.item(d.id);
         const patch = { w: parseFloat(el.style.width) };
-        if (it.type === 'frame' || it.type === 'image') patch.h = parseFloat(el.style.height);
+        if (FIXED_H.has(it.type)) patch.h = parseFloat(el.style.height);
         Store.update('items', d.id, patch, { label: 'Resize' });
         break;
       }
@@ -554,7 +563,7 @@ const Canvas = (() => {
 
   function onWheel(e) {
     if (e.target.closest('#minimap')) return;
-    const scrollable = e.target.closest('.c-note, .c-check, .c-log');
+    const scrollable = e.target.closest('.c-note, .c-check, .c-log, .fx-list');
     if (scrollable && scrollable.scrollHeight > scrollable.clientHeight && !e.ctrlKey) return;
     e.preventDefault();
     const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
@@ -573,7 +582,8 @@ const Canvas = (() => {
     if (c) {
       const it = Store.item(c.dataset.id);
       if (it.type === 'image' && it.fileId) return App.lightbox(it.fileId, it.title);
-      if (it.type === 'file' && it.fileId) return Files.open(it.fileId);
+      if (it.type === 'file' && it.fileId) return Explorer.openFile(it.fileId);
+      if (it.type === 'folder' && e.target.closest('.fx')) return;
       setSelection([it.id]);
       Inspector.focusMain();
       return;
@@ -603,7 +613,7 @@ const Canvas = (() => {
         break;
       }
       case 'done': Store.update('items', it.id, Rules.donePatch(it, !Rules.isDone(it))); break;
-      case 'openfile': Files.open(a.dataset.fid || it.fileId); break;
+      case 'openfile': Explorer.openFile(a.dataset.fid || it.fileId); break;
       case 'zip': App.downloadFolder(it.id); break;
       case 'addfiles': App.addToFolderMenu(it.id, e.clientX, e.clientY); break;
       case 'lightbox': if (it.fileId) App.lightbox(it.fileId, it.title); else App.pickFileFor(it.id); break;
@@ -637,7 +647,14 @@ const Canvas = (() => {
         { label: L('Send to back'), fn: () => { const mn = Math.min(0, ...Store.itemsOf(boardId).map((i) => i.z || 0)); Store.batch(() => selected().forEach((sid, k) => Store.update('items', sid, { z: mn - 1 - k }))); } },
       );
       if (TYPES[it.type].fields.includes('attachments')) items.push({ label: L('Attach file…'), fn: () => App.attachTo(id) });
-      if (it.type === 'folder') items.push({ label: L('Download all as ZIP'), fn: () => App.downloadFolder(id) }, { label: L('Add files…'), fn: () => App.addToFolder(id, 'files') }, { label: L('Add folder…'), fn: () => App.addToFolder(id, 'folder') });
+      if (it.type === 'folder') {
+        items.push({ label: L('Export all as ZIP…'), fn: () => Explorer.exportZip(id, ['']) }, { label: L('Add files…'), fn: () => Explorer.pick(id, 'files') }, { label: L('Add folder…'), fn: () => Explorer.pick(id, 'folder') });
+        if (it.dir) items.push({ label: L('Open in Windows Explorer'), fn: () => Opener.open(it.dir, 'open') });
+      }
+      if (it.type === 'file' && it.fileId) {
+        const name = c.querySelector('.file-name b'); const nm = name ? name.textContent : '';
+        items.push({ label: Opener.editLabel(nm), fn: () => Explorer.openFile(it.fileId, 'edit') });
+      }
       if (!['frame', 'note', 'folder'].includes(it.type)) items.push({ label: L('Convert to…'), sub: true, fn: () => App.typeMenu(e.clientX, e.clientY, (t) => convert(id, t), L('Convert to')) });
       items.push({ sep: true }, { label: sel.size > 1 ? L('Delete {n} cards', { n: sel.size }) : L('Delete'), key: 'Del', danger: true, fn: deleteSelected });
       return App.menu(e.clientX, e.clientY, items);

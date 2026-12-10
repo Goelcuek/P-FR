@@ -40,7 +40,7 @@ To change a Turkish wording, edit `js/lang-tr.js`: each line is `"English text":
 | ✎ **Note** | Sticky note with light markdown |
 | ▭ **Zone** | Groups cards into an area; moving a zone moves its contents |
 | 🖼 / 📎 **Image & File** | Drop photos, drawings, PDFs, or spreadsheets onto the canvas, or paste a screenshot with Ctrl+V |
-| **Folder** | Drop or pick a folder (or several files at once) and it becomes **one tile** listing every file, subfolders kept. Click a file to open it. **Download all as ZIP** (open or "Extract all" in Windows Explorer) or **Save to a folder…** (Chrome/Edge) gives you the same folder structure back. A single dropped file still gets its own card. |
+| **Folder** | Drop or pick a folder (or several files at once) and it becomes **one tile that works like a small Windows Explorer**: folders, breadcrumbs, name / size / modified. With a data folder the files are copied into `Files/<project>/<folder>` (in the background, the tile appears at once) and the tile shows that real folder, so files edited in Word or added in Windows Explorer show up. Double-click or the pencil button opens a file in its program; right-click for Edit in Word/Excel, Show in Windows Explorer, Download, **Export as ZIP…** (you choose where), Rename, Delete, New folder. Drop more files on the tile to add them to the folder it shows. Resize it from the corner. A single dropped file still gets its own card. |
 
 You can attach files to any card, and link cards by dragging the dot on a card's edge onto another card. Dropping that dot on empty space creates a new linked card.
 
@@ -70,11 +70,22 @@ New product launch (APQP gates), 8D problem solving, Kaizen / CI event, Equipmen
   P-FR data.json          projects, cards, links (updated a second or two after each change)
   Files/<project>/...     every uploaded file as a normal file; folder tiles keep their subfolders
   P-FR history/<date>.json  a copy of the data file for each of the last 14 days
+  P-FR deleted/<date>/...   what you delete in a folder tile (nothing is destroyed)
 ```
 
 - Chrome/Edge may ask once per session to allow editing the folder; a bar at the top shows **Connect** when it needs that click. Pick "Allow on every visit" if offered.
 - Another PC: open the app there and choose the same folder. It offers to load the folder's data. Don't edit on two PCs at the same time; if the folder changes from elsewhere the app offers **Load changes**.
 - If the folder is unreachable (network drive offline), the app keeps working in the browser and writes everything when the folder is back.
+
+### Opening files in Word, Excel and other programs
+
+A web page cannot start Word by itself, so P-FR comes with a small helper. Install it once per PC:
+
+1. Open the `tools` folder inside the P-FR folder and double-click **Install file opener.cmd**.
+2. When asked, choose your data folder. Then click **It is installed** in the app.
+3. The first time you open a file, Chrome/Edge asks whether to open the `pfr:` link; tick "Always allow" if offered.
+
+The helper registers a `pfr:` link type for your Windows user only (no administrator rights). It opens files and folders **inside your data folder only**, never starts programs or scripts (`.exe`, `.bat`, `.ps1`, … are shown in Explorer instead), and removes the browser's "downloaded from the internet" mark so Word does not open your own files read-only. **Uninstall file opener.cmd** removes it. Run the installer again if you move the data folder.
 
 **Without a data folder** everything stays in this browser only. Use **⋯ → Export everything** for a JSON backup; **Import backup** adds the projects as copies and never overwrites.
 
@@ -87,7 +98,9 @@ index.html          app shell
 css/app.css         styles (dark and light themes, responsive, print)
 js/util.js          helpers, toasts
 js/db.js            IndexedDB storage + file blobs (local copy)
-js/disk.js          data folder: saves data and files into a folder you choose
+js/disk.js          data folder: saves data and files into a folder you choose, background copying
+js/explorer.js      the Folder tile's file explorer, ZIP export, and the Word/Excel opener
+tools/              Windows helper that opens data-folder files in their programs (pfr: links)
 js/types.js         card types, fields, business rules (done / due / overdue / RPN / KPI)
 js/store.js         state, persistence, undo/redo
 js/templates.js     starter boards

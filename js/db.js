@@ -50,21 +50,26 @@ const Files = (() => {
   const urls = new Map();
   const metaCache = new Map();
 
-  /* rel: where the file goes inside the project's folder on disk (e.g. 'Tile name/sub/x.pdf') */
+  /* rel: where the file goes inside the project's folder on disk (e.g. 'Attachments/x.pdf').
+     The browser copy is stored at once; the copy in the data folder follows in the background. */
   async function add(file, rel) {
     const rec = { id: U.uid(), name: file.name || 'file', type: file.type || '', size: file.size, blob: file, added: Date.now() };
-    const disk = await Disk.storeFile(rec, rel);
-    if (disk) rec.disk = disk;
     await DB.put('files', rec);
     metaCache.set(rec.id, { name: rec.name, type: rec.type, size: rec.size });
+    Disk.storeFile(rec, rel, Canvas.boardId).then(async (path) => {
+      if (!path) return;
+      const cur = await DB.get('files', rec.id);
+      if (cur) { await DB.put('files', { ...cur, disk: path }); Disk.changed(); }
+    });
     return rec;
   }
+  /* The data folder's copy wins (it may have been edited in Word or Excel); else the browser copy */
   async function get(id) {
     if (!id) return null;
     const rec = await DB.get('files', id);
-    // Only the folder has this file (added on another computer): read it from disk
-    if (rec && !rec.blob && rec.disk) { const f = await Disk.readFile(rec.disk); if (f) return { ...rec, blob: f }; }
-    return rec && rec.blob ? rec : null;
+    if (!rec) return null;
+    if (rec.disk && Disk.isOn()) { const f = await Disk.readFile(rec.disk); if (f) return { ...rec, blob: f, size: f.size }; }
+    return rec.blob ? rec : null;
   }
   async function url(id) {
     if (!id) return null;

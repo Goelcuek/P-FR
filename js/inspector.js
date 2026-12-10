@@ -351,6 +351,7 @@ const Inspector = (() => {
 
   /* Folder tile: full tree with open / download / remove, plus ZIP and save-to-folder for everything. */
   function filelistEl(it, label) {
+    if (it.dir) return dirInfoEl(it, label);
     const files = it.files || [];
     const tree = U.fileTree(files);
     const fileRow = (f) => `<li class="fl-file" data-fid="${esc(f.id)}" data-path="${esc(f.path)}"><span class="ext">${esc(U.extLabel(f.path, f.type))}</span><span class="nm" title="${esc(f.path)}">${esc(U.baseName(f.path))}</span><span class="muted sz">${esc(U.fmtBytes(f.size))}</span>`
@@ -387,6 +388,24 @@ const Inspector = (() => {
     return d;
   }
 
+  /* Tile kept as a real folder in the data folder: where it is, and the main actions */
+  function dirInfoEl(it, label) {
+    const d = wrapField(label, `
+      <div class="fl-sum">${esc(L('In the data folder:'))} <code class="path">${esc(it.dir.replace(/\//g, '\\'))}</code></div>
+      <div class="row wrap fl-actions">
+        <button class="btn sm" data-a="reveal">${U.icon('external')} ${esc(L('Open in Windows Explorer'))}</button>
+        <button class="btn sm" data-a="zip">${U.icon('download')} ${esc(L('Export as ZIP…'))}</button>
+        <button class="btn sm" data-a="addf">${esc(L('Add files'))}</button><button class="btn sm" data-a="addd">${esc(L('Add folder'))}</button>
+      </div>
+      <div class="hint">${esc(L('Browse the files in the tile on the canvas. Double-click a file to open it in its program (Word, Excel…); right-click for more. Files you add to this folder in Windows Explorer show up in the tile too.'))}</div>`);
+    const q = (a) => d.querySelector(`[data-a=${a}]`);
+    q('reveal').onclick = () => Opener.open(it.dir, 'open');
+    q('zip').onclick = () => Explorer.exportZip(it.id, ['']);
+    q('addf').onclick = () => Explorer.pick(it.id, 'files');
+    q('addd').onclick = () => Explorer.pick(it.id, 'folder');
+    return d;
+  }
+
   function fileslotEl(it) {
     const isImg = it.type === 'image';
     const d = wrapField(L(isImg ? 'Image' : 'File'), it.fileId
@@ -394,7 +413,7 @@ const Inspector = (() => {
          <div class="row"><button class="btn sm" data-a="open">${esc(L(isImg ? 'View full size' : 'Open|verb'))}</button><button class="btn sm" data-a="dl">${L("Download")}</button><button class="btn sm ghost" data-a="rep">${L("Replace…")}</button></div>`
       : `<button class="btn" data-a="rep">${esc(L(isImg ? 'Choose an image…' : 'Choose a file…'))}</button>`);
     const q = (a) => d.querySelector(`[data-a=${a}]`);
-    if (q('open')) q('open').onclick = () => (isImg ? App.lightbox(it.fileId, it.title) : Files.open(it.fileId));
+    if (q('open')) q('open').onclick = () => (isImg ? App.lightbox(it.fileId, it.title) : Explorer.openFile(it.fileId));
     if (q('dl')) q('dl').onclick = () => Files.download(it.fileId);
     q('rep').onclick = () => App.pickFileFor(it.id);
     return d;

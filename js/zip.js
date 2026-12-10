@@ -37,7 +37,7 @@ const Zip = (() => {
       lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
       lh.setUint16(10, time, true); lh.setUint16(12, date, true); lh.setUint32(14, crc, true);
       lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true); lh.setUint16(28, 0, true);
-      parts.push(lh.buffer, name, data);
+      parts.push(lh.buffer, name, e.blob);   // the blob, not the bytes: memory is freed file by file
       const ch = new DataView(new ArrayBuffer(46));
       ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
       ch.setUint16(12, time, true); ch.setUint16(14, date, true); ch.setUint32(16, crc, true);
