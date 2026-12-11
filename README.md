@@ -148,6 +148,7 @@ js/store.js         state, persistence, undo/redo
 js/templates.js     starter boards
 js/cards.js         card rendering
 js/canvas.js        canvas interaction
+js/route.js         link routing: lines go around cards, never under them
 js/inspector.js     side panel editor
 js/views.js         Actions, Timeline, Dashboard, Report
 js/app.js           navigation, menus, files, shortcuts, search, reminders, backup

@@ -242,6 +242,8 @@ const Canvas = (() => {
   }
 
   /* ---------- edges ---------- */
+  let routeSig = '';
+  const routeCache = new Map();   // 'from>to' -> route points (or null), kept while no card moves
   function scheduleEdges() { if (!edgeRaf) edgeRaf = requestAnimationFrame(() => { edgeRaf = 0; drawEdges(); }); }
 
   function liveRect(id) {
@@ -273,11 +275,41 @@ const Canvas = (() => {
     if (!boardId) return;
     let h = '<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrow"/></marker>' +
       '<marker id="arrS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrow sel"/></marker></defs>';
+    // Rectangles of every card on the board; zones are not obstacles (lines may cross them).
+    const rects = new Map(), solid = [];
+    let sig = '';
+    for (const it of Store.itemsOf(boardId)) {
+      const r = liveRect(it.id); if (!r) continue;
+      rects.set(it.id, r);
+      if (it.type !== 'frame') solid.push(r);
+      sig += it.id + ':' + r.x + ',' + r.y + ',' + r.w + ',' + r.h + ';';
+    }
+    // While cards are being dragged, keep any route that is still clear and only re-route the ones that need it;
+    // once the drag ends, everything is routed afresh.
+    const moving = drag && (drag.mode === 'move' || drag.mode === 'resize');
+    const changed = sig !== routeSig;
+    routeSig = sig;
+    const rk = (r) => r.x + ',' + r.y + ',' + r.w + ',' + r.h;
     for (const e of Store.edgesOf(boardId)) {
-      const a = liveRect(e.from), b = liveRect(e.to);
+      const a = rects.get(e.from), b = rects.get(e.to);
       if (!a || !b) continue;
-      const { p1, p2, dir } = anchors(a, b);
-      const d = curve(p1, p2, dir);
+      const key = e.from + '>' + e.to, ka = rk(a), kb = rk(b);
+      let c = routeCache.get(key);
+      if (c && changed && !(moving && c.ka === ka && c.kb === kb && c.pts && Route.clear(c.pts, solid, a, b))) c = null;
+      if (c && (c.ka !== ka || c.kb !== kb)) c = null;
+      if (!c) {
+        let r = null;
+        try { r = Route.route(a, b, solid); } catch (err) { r = null; }
+        c = { ka, kb, pts: r };
+        routeCache.set(key, c);
+      }
+      const pts = c.pts;
+      let d, mid;
+      if (pts) { d = Route.path(pts); mid = Route.labelAt(pts); }
+      else {                                       // no way round (cards overlap or are boxed in): plain curve
+        const { p1, p2, dir } = anchors(a, b);
+        d = curve(p1, p2, dir); mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+      }
       const isSel = selEdge === e.id;
       const hot = sel.has(e.from) || sel.has(e.to);
       const fi = Store.item(e.from);
@@ -285,8 +317,9 @@ const Canvas = (() => {
       h += `<path class="edge-hit" data-edge="${e.id}" d="${d}"/>`;
       h += `<path class="edge${isSel ? ' sel' : ''}${hot ? ' hot' : ''}${fromDone ? ' done' : ''}" d="${d}" marker-end="url(#${isSel ? 'arrS' : 'arr'})"/>`;
       if (e.label) {
-        const mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
-        h += `<text class="edge-label" x="${mx}" y="${my - 6}" text-anchor="middle">${U.esc(e.label)}</text>`;
+        h += mid.vertical
+          ? `<text class="edge-label" x="${mid.x + 6}" y="${mid.y + 4}" text-anchor="start">${U.esc(e.label)}</text>`
+          : `<text class="edge-label" x="${mid.x}" y="${mid.y - 6}" text-anchor="middle">${U.esc(e.label)}</text>`;
       }
     }
     svg.innerHTML = h + (tempPath ? `<path class="edge temp" d="${tempPath}"/>` : '');
@@ -520,6 +553,7 @@ const Canvas = (() => {
     if (pinch) { if (pointers.size < 2) pinch = null; return; }
     if (!drag) return;
     const d = drag; drag = null;
+    if (d && (d.mode === 'move' || d.mode === 'resize')) { routeSig = ''; routeCache.clear(); scheduleEdges(); }
     wrap.classList.remove('panning', 'dragging');
     switch (d.mode) {
       case 'pan':
