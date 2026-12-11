@@ -77,7 +77,6 @@ const Explorer = (() => {
   const cmp = (a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name, LOCALE, { numeric: true, sensitivity: 'base' });
   const boxOf = (id) => document.querySelector(`.card[data-id="${CSS.escape(id)}"] .fx`);
   const BAD_NAME = /[\\/:*?"<>|]/;
-  const PREVIEW = /^(image|video|audio)\/|pdf|^text\//;
   const fmtWhen = (t) => new Date(t).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   /* ---------- reading ---------- */
@@ -324,7 +323,7 @@ const Explorer = (() => {
     if (!blob) return toast(L('File not found'), { tone: 'bad' });
     const name = U.baseName(path);
     const type = blob.type || (rowOf(it.id, path) || {}).type || '';
-    if (PREVIEW.test(type) || /\.pdf$/i.test(name)) {
+    if (U.safePreview(type) || /\.pdf$/i.test(name)) {
       const typed = blob.type ? blob : new Blob([blob], { type: /\.pdf$/i.test(name) ? 'application/pdf' : type });
       const u = URL.createObjectURL(typed);
       window.open(u, '_blank');

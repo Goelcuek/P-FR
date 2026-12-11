@@ -587,7 +587,7 @@ const App = (() => {
     ov.onclick = (e) => { if (e.target === ov) close(); };
     ov.querySelector('[data-a=x]').onclick = close;
     ov.querySelector('[data-a=dl]').onclick = () => Files.download(fileId);
-    ov.querySelector('[data-a=new]').onclick = () => window.open(url, '_blank');
+    ov.querySelector('[data-a=new]').onclick = async () => { const m = await Files.meta(fileId); if (m && U.safePreview(m.type)) window.open(url, '_blank'); else Files.download(fileId); };
   }
 
   /* ---------- files ---------- */

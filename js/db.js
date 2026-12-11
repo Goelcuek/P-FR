@@ -92,7 +92,7 @@ const Files = (() => {
   async function open(id) {
     const u = await url(id); const m = await meta(id);
     if (!u) return toast(L('File not found'), { tone: 'bad' });
-    if (m && /^(image|video|audio)\/|pdf|text\//.test(m.type)) window.open(u, '_blank');
+    if (m && U.safePreview(m.type)) window.open(u, '_blank');
     else U.download(m ? m.name : 'file', (await get(id)).blob);
   }
   async function download(id) { const r = await get(id); if (r) U.download(r.name, r.blob); }

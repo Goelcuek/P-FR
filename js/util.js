@@ -6,6 +6,10 @@ const U = {
 
   esc: (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
 
+  /* File types that may be shown in a browser tab. Web pages, SVG and XML could run code inside the app,
+     so they are downloaded (or opened in their own program) instead. */
+  safePreview: (type) => /^(image\/(png|jpe?g|gif|webp|bmp|avif|x-icon)|video\/|audio\/|application\/pdf$|text\/(plain|csv)\b)/i.test(String(type || '')),
+
   clone: (o) => (o == null ? o : structuredClone(o)),
 
   pad: (n) => String(n).padStart(2, '0'),
