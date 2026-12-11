@@ -80,15 +80,28 @@ New product launch (APQP gates), 8D problem solving, Kaizen / CI event, Equipmen
 
 ```
 <your folder>/
-  P-FR data.json          projects, cards, links (updated a second or two after each change)
+  P-FR data.json          a full copy of projects, cards and links (written now and then)
+  P-FR shared/changes/    each computer's change log (one line per change, read by the others)
+  P-FR shared/presence/   who is working right now, and in which project
   Files/<project>/...     every uploaded file as a normal file; folder tiles keep their subfolders
   P-FR history/<date>.json  a copy of the data file for each of the last 14 days
   P-FR deleted/<date>/...   what you delete in a folder tile (nothing is destroyed)
 ```
 
-- Chrome/Edge may ask once per session to allow editing the folder; a bar at the top shows **Connect** when it needs that click. Pick "Allow on every visit" if offered.
-- Another PC: open the app there and choose the same folder. It offers to load the folder's data. Don't edit on two PCs at the same time; if the folder changes from elsewhere the app offers **Load changes**.
-- If the folder is unreachable (network drive offline), the app keeps working in the browser and writes everything when the folder is back.
+- Chrome/Edge may ask once per session to allow editing the folder; a bar at the top shows **Connect** when it needs that click. Pick "Allow on every visit" if offered. (P-FR.exe and Start P-FR.cmd never ask.)
+- If the folder is unreachable (network drive offline), the app keeps working and writes your changes when the folder is back.
+- Files of deleted cards stay in `Files/` (a colleague may still undo the delete).
+
+### Working together on a network drive
+
+Put the data folder on a shared network drive and let each colleague choose that same folder (P-FR.exe, Start P-FR.cmd or the browser). Everyone can work at the same time:
+
+- Each computer writes only its own change log in `P-FR shared/changes`; the others read it every few seconds and apply it. Nobody overwrites anybody else's file.
+- When two people change the same card at the same moment, each field keeps the newest value: one can change the title while the other changes the due date, and both changes stay. If both change the same field, the later one wins.
+- The faces at the top show who is working now (blue: in the project you have open). Click them to see where they are, or to set your name. The side panel shows who changed a card last.
+- A colleague's changes to the card you are typing in appear when you leave the field.
+- Everyone should use the same P-FR version: update all computers together (`git pull`, then Build P-FR.cmd).
+- Undo (Ctrl+Z) undoes your own changes. There are no user accounts: anyone who can open the folder can edit everything.
 
 ### Lots of files: link instead of copy
 

@@ -759,3 +759,11 @@ button.fx-e svg { width: 13px; height: 13px; }
 .pathbox { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .pathbox code, code.path { background: var(--card2); border: 1px solid var(--line); padding: 3px 6px; font-size: 12px; word-break: break-all; }
 .pathbox code { flex: 1; }
+
+/* Colleagues working in the same data folder */
+.presence { display: flex; align-items: center; gap: 0; background: none; border: 0; padding: 0 6px; cursor: pointer; height: 30px; }
+.presence .pp { width: 24px; height: 24px; margin-left: -5px; border: 2px solid var(--panel); background: var(--card2); color: var(--text); font: 600 10px/20px system-ui, sans-serif; text-align: center; }
+.presence .pp:first-child { margin-left: 0; }
+.presence .pp.here { background: var(--accent); color: #fff; }
+.presence .pp.me { background: none; border: 1px dashed var(--line2); color: var(--muted); }
+.presence .pp.more { background: var(--panel); color: var(--muted); }

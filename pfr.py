@@ -41,6 +41,14 @@ BLOCKED = set('.exe .com .bat .cmd .ps1 .psm1 .psd1 .ps1xml .vbs .vbe .js .jse .
               '.library-ms .search-ms .diagcab .appx .msix .appinstaller .xll .xla .xlam .iso .img .vhd .vhdx .py .pyw'.split())
 
 
+def user_name():
+    try:
+        import getpass
+        return getpass.getuser()
+    except Exception:
+        return ''
+
+
 def config_path():
     if os.environ.get('PFR_CONFIG'):
         return os.environ['PFR_CONFIG']
@@ -186,7 +194,7 @@ def api(op, b):
         return {'ok': True, 'version': VERSION}
     if op == 'config':
         r = CFG.get('root') or ''
-        return {'root': r, 'name': os.path.basename(r.rstrip('\\/')) if r else '', 'reachable': bool(r) and os.path.isdir(r)}
+        return {'root': r, 'name': os.path.basename(r.rstrip('\\/')) if r else '', 'reachable': bool(r) and os.path.isdir(r), 'user': user_name()}
     if op == 'choose-root':
         res, err = ask_dialog('dir', title='Choose your P-FR data folder', initialdir=CFG.get('root') or os.path.expanduser('~'))
         if err:
@@ -375,7 +383,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         url = urllib.parse.urlparse(self.path)
         try:
             if url.path == '/api/file':
-                return self.get_file(urllib.parse.parse_qs(url.query).get('path', [''])[0])
+                q = urllib.parse.parse_qs(url.query)
+                return self.get_file(q.get('path', [''])[0], int(q.get('from', ['0'])[0] or 0))
             return self.static(url.path)
         except Exception as e:
             return self.fail(e)
@@ -387,10 +396,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             if url.path != '/api/file':
                 raise ApiError('Unknown request', 'Error', 404)
-            full = resolve(urllib.parse.parse_qs(url.query).get('path', [''])[0])
+            q = urllib.parse.parse_qs(url.query)
+            full = resolve(q.get('path', [''])[0])
             os.makedirs(os.path.dirname(full), exist_ok=True)
-            tmp = full + '.pfr-part'
             left = int(self.headers.get('Content-Length') or 0)
+            if q.get('append', [''])[0]:
+                # Shared change logs: add to the end, in one write
+                data = self.rfile.read(left)
+                if len(data) != left:
+                    raise ApiError('Upload interrupted')
+                with open(full, 'ab') as f:
+                    f.write(data)
+                return self.send(200, {'ok': True, 'size': os.path.getsize(full)})
+            tmp = full + '.pfr-part'
             with open(tmp, 'wb') as f:
                 while left > 0:
                     chunk = self.rfile.read(min(left, 1 << 20))
@@ -416,18 +434,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except Exception as e:
             self.fail(e)
 
-    def get_file(self, rel):
+    def get_file(self, rel, start=0):
         full = resolve(rel)
         if not os.path.isfile(full):
             raise ApiError('Not found', 'NotFoundError', 404)
         size = os.path.getsize(full)
+        start = max(0, min(start, size))     # from: only the part after this byte (shared change logs)
+        ctype = mimetypes.guess_type(full)[0] or 'application/octet-stream'
+        if ctype.startswith('text/html'):
+            ctype = 'text/plain'
         self.send_response(200)
-        self.send_header('Content-Type', mimetypes.guess_type(full)[0] or 'application/octet-stream')
-        self.send_header('Content-Length', str(size))
+        self.send_header('Content-Type', ctype)
+        self.send_header('Content-Length', str(size - start))
+        self.send_header('X-Size', str(size))
         self.send_header('X-Modified', str(int(os.path.getmtime(full) * 1000)))
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         with open(full, 'rb') as f:
+            f.seek(start)
             shutil.copyfileobj(f, self.wfile, 1 << 20)
 
     def static(self, path):

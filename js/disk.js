@@ -26,6 +26,7 @@ const Disk = (() => {
     if (Companion.on) {
       // Started by pfr.py: the companion knows the data folder; no browser permission needed
       const { handle: h, cfg } = await Companion.rootHandle().catch(() => ({ handle: null, cfg: {} }));
+      if (cfg.user) localStorage.setItem('pfr-user-default', cfg.user);   // Windows user name, until a name is set
       if (!h) return setState(cfg.root ? 'missing' : 'none');
       handle = h;
       if (!cfg.reachable) return setState('missing');
@@ -87,13 +88,14 @@ const Disk = (() => {
     try {
       await writeAllFiles();
       await adoptFolders();
-      await save(true);
+      await Sync.connect(null);   // starts the change logs and writes the full copy
       toast(L('Everything is now saved in the folder “{name}”.', { name: dir.name }), { timeout: 6000 });
     } catch (e) { fail(e); } finally { close(); }
   }
 
   async function disconnect() {
     if (Companion.on) await Companion.api('clear-root').catch(() => {});
+    Sync.forget();
     await DB.del('meta', 'disk');
     handle = null; setState('none');
     toast(L('Data folder disconnected. The app saves in this browser only.'));
@@ -113,8 +115,9 @@ const Disk = (() => {
     const files = [];
     for (const rec of await DB.all('files')) { const { blob, ...m } = rec; files.push(m); }
     return {
-      app: 'pfr', kind: 'data-folder', version: 2, savedAt: Date.now(), savedBy: deviceId(),
+      app: 'pfr', kind: 'data-folder', version: 3, savedAt: Date.now(), savedBy: deviceId(),
       boards: [...Store.data.boards.values()], items: [...Store.data.items.values()], edges: [...Store.data.edges.values()], files,
+      ...Sync.snapshotState(),
     };
   }
 
@@ -128,14 +131,15 @@ const Disk = (() => {
   function changed() {
     // Remember local edits even while the folder is not connected, so they are written on reconnect
     localStorage.setItem('pfr-local-changed', String(Date.now()));
-    if (!isOn()) return;
-    dirty = true;
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => save(), 1500);
+    // Each change goes into this computer's change log (js/sync.js); the full copy is written now and then
+    if (isOn()) Sync.changed();
   }
 
+  /* The full copy (P-FR data.json): written now and then and when the app closes */
   async function save(force) {
-    if (!isOn() || (!dirty && !force)) return;
+    if (!isOn()) return;
+    await Sync.flush();
+    if (!force && !Sync.pending && !dirty) return;
     if (saving) { await saving; if (!dirty && !force) return; }
     saving = (async () => {
       dirty = false;
@@ -152,7 +156,7 @@ const Disk = (() => {
     })();
     await saving; saving = null;
   }
-  const flush = () => { if (dirty) { clearTimeout(saveTimer); save(); } };
+  const flush = () => { Sync.flush(); };
 
   /* One copy of the data file per day, keep 14 */
   async function keepHistory() {
@@ -174,25 +178,19 @@ const Disk = (() => {
     } catch (e) { console.warn('history copy failed', e); }
   }
 
-  /* ---------- start-up / focus sync ---------- */
+  /* ---------- start-up ---------- */
   async function sync() {
     if (!isOn()) return;
     const d = await readData();
-    const synced = Number(localStorage.getItem('pfr-disk-synced') || 0);
-    const localChanged = Number(localStorage.getItem('pfr-local-changed') || 0);
     await writeAllFiles();   // files added while the folder was not connected
-    if (!d) { await adoptFolders(); return save(true); }
-    lastWritten = d._modified;
-    if (d.savedAt <= synced) { await adoptFolders(); if (localChanged > synced) return save(true); return; }  // nothing new in the folder
-    // The folder has newer data (another computer, or this browser was reset)
-    if (localChanged > synced && synced) {
-      const useFolder = await App.askYesNo(
-        L('The data folder was changed on another computer'),
-        L('Both this computer and the folder have changes since the last sync. Use the folder’s version (recommended), or keep this computer’s version and overwrite the folder?'),
-        L('Use the folder’s version'));
-      if (!useFolder) return save(true);
+    if (d && !d.folderId) {
+      // Made by an earlier P-FR on one computer: if the folder has newer data, take it first
+      const synced = Number(localStorage.getItem('pfr-disk-synced') || 0);
+      if (d.savedAt > synced && d.savedBy !== deviceId()) return loadFromDisk(d);
     }
-    return loadFromDisk(d);
+    if (d) lastWritten = d._modified;
+    await adoptFolders();
+    return Sync.connect(d);
   }
 
   /* Replace the browser copy with the folder's data, then restart the app */
@@ -205,20 +203,8 @@ const Disk = (() => {
     for (const m of d.files || []) if (!have.has(m.id)) await DB.put('files', { ...m, blob: null });
     localStorage.setItem('pfr-disk-synced', String(d.savedAt));
     localStorage.setItem('pfr-local-changed', String(d.savedAt));
+    if (d.folderId) await Sync.adopt(d);   // then the changes made after this copy are read from the logs
     location.reload();
-  }
-
-  /* Check now and then whether another computer saved to the folder */
-  async function checkForOutsideChanges() {
-    if (!isOn() || saving || dirty) return;
-    try {
-      const f = await (await handle.getFileHandle(DATA)).getFile();
-      if (f.lastModified <= lastWritten) return;
-      const d = JSON.parse(await f.text());
-      if (d.savedBy === deviceId() || d.savedAt <= Number(localStorage.getItem('pfr-disk-synced') || 0)) { lastWritten = f.lastModified; return; }
-      lastWritten = f.lastModified;
-      toast(L('The data folder was updated from another computer.'), { timeout: 0, actions: [{ label: L('Load changes'), primary: true, fn: () => loadFromDisk(d) }, { label: L('Later'), fn: () => {} }] });
-    } catch (e) { /* folder unreachable for now */ }
   }
 
   /* ---------- files and folders ---------- */
@@ -280,6 +266,28 @@ const Disk = (() => {
     const w = await (await dir.getFileHandle(name, { create: true })).createWritable();
     await w.write(blob); await w.close();
   }
+
+  /* Shared change logs (js/sync.js): add text to the end of a file; read the bytes after a position */
+  async function appendText(path, text) {
+    if (Companion.on) return Companion.append(trim(path), text);
+    const { dir, name } = await dirFor(path);
+    const fh = await dir.getFileHandle(name, { create: true });
+    const size = (await fh.getFile()).size;
+    const w = await fh.createWritable({ keepExistingData: true });
+    await w.seek(size); await w.write(text); await w.close();
+    return size + new TextEncoder().encode(text).length;
+  }
+  async function readFrom(path, from) {
+    if (Companion.on) return Companion.readFrom(trim(path), from);
+    const { dir, name } = await dirFor(path, false);
+    const f = await (await dir.getFileHandle(name)).getFile();
+    return new Uint8Array(await f.slice(from).arrayBuffer());
+  }
+  async function readText(path) {
+    const f = await readFile(path);
+    return f ? f.text() : null;
+  }
+  const writeText = (path, text) => writeBlob(path, new Blob([text], { type: 'application/json' }));
 
   /* Path of a folder inside the data folder ('' for the data folder itself), or null when it is elsewhere */
   async function relativeOf(h) {
@@ -456,7 +464,7 @@ const Disk = (() => {
       const entry = it && it.type === 'folder' ? (it.files || []).find((f) => f.id === rec.id) : null;
       const rel = entry ? `${it.title || L('Files')}/${entry.path}` : rec.name;
       jobs.push(copy(projectDir(it && it.boardId) + '/' + cleanPath(rel), rec.blob, true).then(async (p) => {
-        if (p) await DB.put('files', { ...(await DB.get('files', rec.id)), disk: p });
+        if (p) { const cur = { ...(await DB.get('files', rec.id)), disk: p }; await DB.put('files', cur); Sync.fileMeta(cur); }
       }));
     }
     await Promise.all(jobs);
@@ -486,8 +494,8 @@ const Disk = (() => {
   }
 
   return {
-    init, choose, reconnect, disconnect, changed, save, flush, sync, checkForOutsideChanges,
-    storeFile, readFile, removeFile, supported, isOn, onChange,
+    init, choose, reconnect, disconnect, changed, save, flush, sync, deviceId,
+    storeFile, readFile, removeFile, supported, isOn, onChange, appendText, readFrom, readText, writeText,
     dirHandle, kindOf, freePath, relativeOf, get root() { return handle; }, release, newDir, projectDir, copy, list, walk, move, rename, trash, join, HIDDEN, TRASH,
     onBusy: (fn) => busyListeners.push(fn),
     get busy() { return busy; },

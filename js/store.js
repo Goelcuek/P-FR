@@ -23,6 +23,8 @@ const Store = (() => {
   const emit = (kind, rec, origin) => { for (const f of listeners) { try { f(kind, rec, origin); } catch (e) { console.error(e); } } };
 
   function write(kind, id, rec, origin) {
+    // Changes made here are recorded for colleagues working on the same data folder (js/sync.js)
+    if (origin !== 'remote') rec = Sync.stamp(kind, data[kind].get(id) || null, rec);
     if (rec) { data[kind].set(id, rec); DB.put(kind, rec); }
     else { data[kind].delete(id); DB.del(kind, id); }
     emit(kind, rec || { id, _deleted: true }, origin);
@@ -111,6 +113,12 @@ const Store = (() => {
       write(e.kind, e.id, rec ? U.clone(rec) : null, 'history');
     }
   }
+  /* A change made on another computer (js/sync.js): no undo entry, not recorded again */
+  function applyRemote(kind, id, rec) {
+    write(kind, id, rec, 'remote');
+    if (rec && kind !== 'boards') touchBoard(rec.boardId);
+  }
+
   function undo() { const h = undoStack.pop(); if (!h) return null; apply(h.entries, 'undo'); redoStack.push(h); return h; }
   function redo() { const h = redoStack.pop(); if (!h) return null; apply(h.entries, 'redo'); undoStack.push(h); return h; }
 
@@ -124,7 +132,7 @@ const Store = (() => {
   const maxZ = (bid) => itemsOf(bid).reduce((m, i) => Math.max(m, i.z || 0), 0);
 
   return {
-    data, load, on, create, update, remove, batch, undo, redo, itemsOf, edgesOf, allItems, owners, maxZ, setMeta,
+    data, load, on, create, update, remove, batch, undo, redo, applyRemote, itemsOf, edgesOf, allItems, owners, maxZ, setMeta,
     get meta() { return meta; },
     get canUndo() { return undoStack.length > 0; },
     get canRedo() { return redoStack.length > 0; },

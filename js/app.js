@@ -26,6 +26,7 @@ const App = (() => {
     translatePage();
     try {
       await DB.open();
+      await Sync.load();
       await Store.load();
     } catch (e) {
       document.body.innerHTML = `<div class="fatal"><h1>${L("Storage unavailable")}</h1><p>${U.esc(e.message || e)}</p><p>${L("This app keeps your data in the browser (IndexedDB). Private / incognito windows or blocked site storage prevent that.")}</p></div>`;
@@ -44,15 +45,17 @@ const App = (() => {
     refreshOwners();
     Store.on(onStoreChange);
 
-    // Clean up blobs nobody references any more
-    const refs = new Set();
-    for (const it of Store.allItems()) for (const f of Rules.fileRefs(it)) refs.add(f);
-    // Connect the data folder first, so clean-up also removes deleted files from it
-    Disk.onChange(() => { diskBar(); if (screen === 'home') renderHome(); });
-    Disk.init().catch((e) => console.error(e)).then(() => Files.gc(refs)).catch(() => {});
-    Store.on(() => Disk.changed());
+    // Connect the data folder first (it may bring colleagues' changes), then clean up files no card uses
+    Disk.onChange(() => { diskBar(); presenceChip(); if (screen === 'home') renderHome(); });
+    U.$('#presence').onclick = presenceMenu;
+    Disk.init().catch((e) => console.error(e)).then(() => {
+      const refs = new Set();
+      for (const it of Store.allItems()) for (const f of Rules.fileRefs(it)) refs.add(f);
+      return Files.gc(refs);
+    }).catch(() => {});
+    Store.on((kind, rec, origin) => { if (origin !== 'remote') Disk.changed(); });
     window.addEventListener('pagehide', () => Disk.flush());
-    setInterval(() => Disk.checkForOutsideChanges(), 60000);
+    Sync.onPresence(presenceChip);
     // Files still being copied into the data folder: warn before the window closes
     Disk.onBusy(busyPill);
     window.addEventListener('beforeunload', (e) => { if (Disk.busy.total) { e.preventDefault(); e.returnValue = ''; } });
@@ -75,7 +78,7 @@ const App = (() => {
     updateBell();
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) Disk.flush();
-      else { checkReminders(); updateBell(); Disk.checkForOutsideChanges(); Explorer.refreshAll(); }
+      else { checkReminders(); updateBell(); Sync.poll(); Explorer.refreshAll(); }
     });
 
     if ('serviceWorker' in navigator && /^https?:/.test(location.protocol) && !Companion.on) navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -122,8 +125,40 @@ const App = (() => {
     updateUndo();
   }
 
+  /* ---------- working together: who else is in the data folder ---------- */
+  function presenceChip() {
+    const el = U.$('#presence'); if (!el) return;
+    const on = Sync.active() && Disk.isOn();
+    el.hidden = !on;
+    if (!on) return;
+    const list = Sync.others;
+    const initials = (n) => String(n || '?').trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+    const here = (r) => r.board && r.board === Canvas.boardId;
+    el.innerHTML = list.length
+      ? list.slice(0, 4).map((r) => `<span class="pp${here(r) ? ' here' : ''}">${U.esc(initials(r.name))}</span>`).join('') + (list.length > 4 ? `<span class="pp more">+${list.length - 4}</span>` : '')
+      : `<span class="pp me">${U.esc(initials(Sync.me()))}</span>`;
+    el.title = list.length
+      ? L('Working now:') + '\n' + list.map((r) => '• ' + r.name + (r.boardTitle ? ' · ' + r.boardTitle : '')).join('\n')
+      : L('Nobody else is working in this data folder right now');
+  }
+  function presenceMenu() {
+    const r = U.$('#presence').getBoundingClientRect();
+    const list = Sync.others;
+    menu(r.left, r.bottom + 4, [
+      ...list.map((o) => ({ html: `<b>${U.esc(o.name)}</b> <span class="muted">${U.esc(o.boardTitle ? o.boardTitle : L('Projects'))}</span>`, fn: () => { if (o.board && Store.board(o.board)) openBoard(o.board); } })),
+      ...(list.length ? [{ sep: true }] : []),
+      { html: `${U.esc(L('You: {name}', { name: Sync.me() }))}`, fn: () => askName() },
+      { label: L('Change your name…'), fn: () => askName() },
+    ], list.length ? L('Working now') : L('Nobody else is working in this data folder right now'));
+  }
+  async function askName() {
+    const n = await askText(L('Your name, as colleagues see it'), Sync.me(), L('OK'));
+    if (n != null) { Sync.setName(n); presenceChip(); }
+  }
+
   function openBoard(id, v) {
     if (!Store.board(id)) return showHome();
+    setTimeout(() => { Sync.writePresence(true); presenceChip(); });
     screen = 'board';
     document.body.dataset.screen = 'board';
     if (Canvas.boardId !== id) { Canvas.load(id); Inspector.hide(); }
@@ -1202,7 +1237,7 @@ const App = (() => {
         <div><b>P-FR history/</b> · ${U.esc(L('a copy of the data file for each of the last 14 days'))}</div>
         <div><b>P-FR deleted/</b> · ${U.esc(L('files and folders you delete in a tile, by date, so nothing is lost by mistake'))}</div>
       </div>
-      <p class="muted small">${U.esc(L('To use the same data on another computer, open the app there and choose the same folder (for example on a network drive). Avoid editing on two computers at the same time.'))}</p>
+      <p class="muted small">${U.esc(L('To work together, put the data folder on a network drive and let each colleague choose the same folder. Everyone can edit at the same time; changes appear on the others’ screens within a few seconds.'))}</p>
       ${Companion.on ? '' : `<p class="muted small">${U.esc(L('Chrome may ask once per session to allow editing the folder. Choose “Allow on every visit” if it is offered.'))}</p>`}
       <div class="modal-foot">${on ? `<button class="btn ghost danger" data-a="off">${U.esc(L('Disconnect'))}</button>` : ''}<span class="spacer"></span><button class="btn ghost" data-a="c">${U.esc(L('Close'))}</button><button class="btn primary" data-a="pick">${U.esc(L(on ? 'Choose another folder…' : 'Choose a data folder…'))}</button></div>`);
     m.el.querySelector('[data-a=c]').onclick = m.close;

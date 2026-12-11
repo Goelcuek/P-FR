@@ -34,6 +34,19 @@ const Companion = (() => {
     if (!r.ok) { let j = {}; try { j = await r.json(); } catch (e) { /* empty */ } throw err(j.name || 'Error', j.error || 'Cannot write ' + path); }
   }
 
+  /* Shared change logs: add to the end of a file; read only what came after a byte position */
+  async function append(path, text) {
+    const r = await fetch('/api/file?append=1&path=' + encodeURIComponent(path), { method: 'PUT', headers: H(), body: new Blob([text]) });
+    let j = {}; try { j = await r.json(); } catch (e) { /* empty */ }
+    if (!r.ok) throw err(j.name || 'Error', j.error || 'Cannot write ' + path);
+    return j.size;
+  }
+  async function readFrom(path, from) {
+    const r = await fetch('/api/file?from=' + from + '&path=' + encodeURIComponent(path), { headers: H() });
+    if (!r.ok) throw err(r.status === 404 ? 'NotFoundError' : 'Error', 'Cannot read ' + path);
+    return new Uint8Array(await r.arrayBuffer());
+  }
+
   class RFile {
     constructor(path, name) { this.kind = 'file'; this.path = path; this.name = name; }
     getFile() { return read(this.path, this.name); }
@@ -154,5 +167,5 @@ const Companion = (() => {
     api('quit').catch(() => {});
   };
 
-  return { on, native, api, read, write, rootHandle, chooseRoot, pickFolder, open, droppedFolder, RDir, RFile };
+  return { on, native, api, read, write, append, readFrom, rootHandle, chooseRoot, pickFolder, open, droppedFolder, RDir, RFile };
 })();

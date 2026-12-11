@@ -12,9 +12,15 @@ const Inspector = (() => {
     root = U.$('#inspector');
     body = U.$('#inspBody');
     U.$('#inspClose').onclick = () => { Canvas.setSelection([]); App.selectionChanged(); hide(); };
+    let pendingRemote = false;
     Store.on((kind, rec, origin) => {
       if (kind === 'items' && currentId && rec.id === currentId) {
         if (rec._deleted) return hide();
+        // A colleague changed this card while you are typing in it: show it once you leave the field
+        if (origin === 'remote' && root.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+          if (!pendingRemote) { pendingRemote = true; root.addEventListener('focusout', () => setTimeout(() => { pendingRemote = false; if (!root.contains(document.activeElement) && currentId) render(); }), { once: true }); }
+          return;
+        }
         if (origin !== 'inspector') render();
         else refreshHeader();
       }
@@ -439,7 +445,7 @@ const Inspector = (() => {
 
   function footEl(it) {
     const d = U.el(`<div class="insp-foot">
-      <div class="muted small">${esc(L('Created {a} · updated {b}', { a: U.fmtDT(it.created), b: U.ago(it.updated) }))}${it.doneAt ? ` · ${esc(L('completed {d}', { d: U.fmtDT(it.doneAt) }))}` : ''}</div>
+      <div class="muted small">${esc(L('Created {a} · updated {b}', { a: U.fmtDT(it.created), b: U.ago(it.updated) }))}${it.updatedBy && Sync.active() ? ` ${esc(L('by {name}', { name: it.updatedBy }))}` : ''}${it.doneAt ? ` · ${esc(L('completed {d}', { d: U.fmtDT(it.doneAt) }))}` : ''}</div>
       <div class="row">${Rules.isActionable(it) ? `<button class="btn sm ${Rules.isDone(it) ? '' : 'primary'}" data-a="done">${esc(L(Rules.isDone(it) ? 'Reopen' : 'Mark done'))}</button>` : ''}
       <button class="btn sm" data-a="dup">${L("Duplicate")}</button><button class="btn sm" data-a="find">${L("Find on canvas")}</button><span class="spacer"></span><button class="btn sm danger" data-a="del">${L("Delete")}</button></div></div>`);
     const q = (a) => d.querySelector(`[data-a=${a}]`);

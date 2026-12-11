@@ -59,7 +59,7 @@ const Files = (() => {
     Disk.storeFile(rec, rel, Canvas.boardId).then(async (path) => {
       if (!path) return;
       const cur = await DB.get('files', rec.id);
-      if (cur) { await DB.put('files', { ...cur, disk: path }); Disk.changed(); }
+      if (cur) { await DB.put('files', { ...cur, disk: path }); Sync.fileMeta({ ...cur, disk: path }); Disk.changed(); }
     });
     return rec;
   }
@@ -115,13 +115,15 @@ const Files = (() => {
     }
   }
 
-  /* Forget files no card references any more (runs at startup); on disk they move to "P-FR deleted". */
+  /* Files no card uses any more (runs at startup). With a data folder the file stays where it is
+     (a colleague may still undo the delete); only this browser's own copy is dropped. Without a data
+     folder the browser copy is removed. */
   async function gc(referenced) {
     const keys = await DB.keys('files');
     for (const k of keys) {
       if (referenced.has(k)) continue;
       const rec = await DB.get('files', k);
-      if (rec && rec.disk) await Disk.trash(rec.disk).catch(() => {});   // the file goes to "P-FR deleted", never destroyed
+      if (rec && rec.disk) { if (rec.blob) await DB.put('files', { ...rec, blob: null }); continue; }
       await DB.del('files', k);
     }
   }

@@ -244,7 +244,7 @@ namespace PFR
                 case "config":
                     {
                         string r = Cfg("root") ?? "";
-                        return D("root", r, "name", r.Length > 0 ? NameOf(r) : "", "reachable", r.Length > 0 && Directory.Exists(r));
+                        return D("root", r, "name", r.Length > 0 ? NameOf(r) : "", "reachable", r.Length > 0 && Directory.Exists(r), "user", Environment.UserName);
                     }
                 case "choose-root":
                     {
@@ -735,15 +735,38 @@ namespace PFR
             {
                 string ctype = TypeOf(full);
                 if (ctype.StartsWith("text/html")) ctype = "text/plain; charset=utf-8";   // never run a stored page as part of the app
-                Head(o, 200, ctype, f.Length, close, "X-Modified: " + Ms(File.GetLastWriteTimeUtc(full)) + "\r\n");
-                if (r.Method != "HEAD") f.CopyTo(o, 1 << 20);
+                // from: only the part after this byte (shared change logs)
+                long size = f.Length, start = 0;
+                long.TryParse(r.Param("from") ?? "0", out start);
+                start = Math.Max(0, Math.Min(start, size));
+                f.Seek(start, SeekOrigin.Begin);
+                Head(o, 200, ctype, size - start, close, "X-Modified: " + Ms(File.GetLastWriteTimeUtc(full)) + "\r\nX-Size: " + size + "\r\n");
+                if (r.Method != "HEAD") CopyN(f, o, size - start);
             }
+        }
+
+        static void CopyN(Stream from, Stream to, long n)
+        {
+            byte[] buf = new byte[1 << 20];
+            int k;
+            while (n > 0 && (k = from.Read(buf, 0, (int)Math.Min(buf.Length, n))) > 0) { to.Write(buf, 0, k); n -= k; }
         }
 
         void PutFile(Request r, Stream o, bool close)
         {
             string full = Resolve(r.Param("path"));
             Directory.CreateDirectory(Path.GetDirectoryName(full));
+            if (!string.IsNullOrEmpty(r.Param("append")))
+            {
+                // Shared change logs: read it all first, then add it to the end in one write
+                MemoryStream ms = new MemoryStream();
+                CopyN(r.Body, ms, r.Length);
+                if (ms.Length != r.Length) throw new ApiError("Upload interrupted");
+                using (FileStream f = new FileStream(full, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+                    ms.WriteTo(f);
+                Send(o, 200, D("ok", true, "size", new FileInfo(full).Length), close);
+                return;
+            }
             string tmp = full + ".pfr-part";
             long left = r.Length;
             using (FileStream f = new FileStream(tmp, FileMode.Create, FileAccess.Write))
