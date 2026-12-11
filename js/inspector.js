@@ -343,11 +343,12 @@ const Inspector = (() => {
 
   function attachEl(it, label) {
     const ids = it.attachments || [];
-    const d = wrapField(label, `<ul class="att">${ids.map((id) => `<li data-id="${esc(id)}"><img data-file="${esc(id)}" class="att-thumb" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ext',textContent:'FILE'}))"><span class="att-name" data-filemeta="${esc(id)}">…</span><button class="btn xs ghost" data-a="open">${L("Open|verb")}</button><button class="btn xs ghost" data-a="dl" title="${L("Download")}">${U.icon('download')}</button><button class="x" data-a="rm" title="${L("Remove")}">×</button></li>`).join('')}</ul><button class="btn sm" type="button" data-a="add">${L("Attach files")}</button><span class="hint">${L("or drop files on this panel")}</span>`);
+    const d = wrapField(label, `<ul class="att">${ids.map((id) => `<li data-id="${esc(id)}"><img data-file="${esc(id)}" class="att-thumb" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ext',textContent:'FILE'}))"><span class="att-name" data-filemeta="${esc(id)}">…</span><button class="btn xs ghost" data-a="open">${L("Open|verb")}</button><button class="btn xs ghost" data-a="dl" title="${L("Download")}">${U.icon('download')}</button>${Disk.isOn() ? `<button class="btn xs ghost" data-a="reveal" title="${esc(L('Show in Windows Explorer'))}">${U.icon('external')}</button>` : ''}<button class="x" data-a="rm" title="${L("Remove")}">×</button></li>`).join('')}</ul><button class="btn sm" type="button" data-a="add">${L("Attach files")}</button><span class="hint">${L("or drop files on this panel")}</span>`);
     d.querySelectorAll('li').forEach((li) => {
       const id = li.dataset.id;
       li.querySelector('[data-a=open]').onclick = () => Files.open(id);
       li.querySelector('[data-a=dl]').onclick = () => Files.download(id);
+      if (li.querySelector('[data-a=reveal]')) li.querySelector('[data-a=reveal]').onclick = () => Explorer.revealFile(id);
       li.querySelector('[data-a=rm]').onclick = () => updFull({ attachments: (Store.item(it.id).attachments || []).filter((x) => x !== id) }, 'Remove attachment');
       Files.meta(id).then((m) => { if (m && !/^image\//.test(m.type)) { const img = li.querySelector('img'); if (img) img.replaceWith(Object.assign(document.createElement('span'), { className: 'ext', textContent: Files.iconFor(m.name, m.type) })); } });
     });
@@ -416,11 +417,12 @@ const Inspector = (() => {
     const isImg = it.type === 'image';
     const d = wrapField(L(isImg ? 'Image' : 'File'), it.fileId
       ? `${isImg ? `<img data-file="${esc(it.fileId)}" class="slot-img" alt="">` : `<div class="slot-file"><span class="ext" data-fileicon="${esc(it.fileId)}">${L("FILE")}</span><span data-filemeta="${esc(it.fileId)}">…</span></div>`}
-         <div class="row"><button class="btn sm" data-a="open">${esc(L(isImg ? 'View full size' : 'Open|verb'))}</button><button class="btn sm" data-a="dl">${L("Download")}</button><button class="btn sm ghost" data-a="rep">${L("Replace…")}</button></div>`
+         <div class="row"><button class="btn sm" data-a="open">${esc(L(isImg ? 'View full size' : 'Open|verb'))}</button><button class="btn sm" data-a="dl">${L("Download")}</button>${Disk.isOn() ? `<button class="btn sm" data-a="reveal">${U.icon('external')} ${esc(L('Show in Windows Explorer'))}</button>` : ''}<button class="btn sm ghost" data-a="rep">${L("Replace…")}</button></div>`
       : `<button class="btn" data-a="rep">${esc(L(isImg ? 'Choose an image…' : 'Choose a file…'))}</button>`);
     const q = (a) => d.querySelector(`[data-a=${a}]`);
     if (q('open')) q('open').onclick = () => (isImg ? App.lightbox(it.fileId, it.title) : Explorer.openFile(it.fileId));
     if (q('dl')) q('dl').onclick = () => Files.download(it.fileId);
+    if (q('reveal')) q('reveal').onclick = () => Explorer.revealFile(it.fileId);
     q('rep').onclick = () => App.pickFileFor(it.id);
     return d;
   }

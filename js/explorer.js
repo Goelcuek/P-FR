@@ -572,5 +572,12 @@ const Explorer = (() => {
     return Files.open(fileId);
   }
 
-  return { mount, load, addGroups, importInto, track, trackJob, exportZip, pick, refreshAll, openFile, cd, state: st };
+  // Show a single file (a file or photo card, or an attachment) selected in Windows Explorer.
+  async function revealFile(fileId) {
+    const rec = fileId && await DB.get('files', fileId);
+    if (rec && rec.disk && Disk.isOn()) return Opener.open(rec.disk, 'show');
+    toast(L('This file is only in the browser, not in the data folder, so it cannot be shown in Windows Explorer.'), { timeout: 7000 });
+  }
+
+  return { mount, load, addGroups, importInto, track, trackJob, exportZip, pick, refreshAll, openFile, revealFile, cd, state: st };
 })();

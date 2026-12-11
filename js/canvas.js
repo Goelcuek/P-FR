@@ -243,7 +243,7 @@ const Canvas = (() => {
 
   /* ---------- edges ---------- */
   let routeSig = '';
-  const routeCache = new Map();   // 'from>to' -> route points (or null), kept while no card moves
+  const routeCache = new Map();   // edge id -> route points (or null); worked out again only when something moves
   function scheduleEdges() { if (!edgeRaf) edgeRaf = requestAnimationFrame(() => { edgeRaf = 0; drawEdges(); }); }
 
   function liveRect(id) {
@@ -284,25 +284,34 @@ const Canvas = (() => {
       if (it.type !== 'frame') solid.push(r);
       sig += it.id + ':' + r.x + ',' + r.y + ',' + r.w + ',' + r.h + ';';
     }
-    // While cards are being dragged, keep any route that is still clear and only re-route the ones that need it;
-    // once the drag ends, everything is routed afresh.
+    const edges = Store.edgesOf(boardId).filter((e) => rects.has(e.from) && rects.has(e.to)).sort((x, y) => (x.id < y.id ? -1 : 1));
+    sig += '|' + edges.map((e) => e.id + e.from + e.to).join(',');
     const moving = drag && (drag.mode === 'move' || drag.mode === 'resize');
-    const changed = sig !== routeSig;
-    routeSig = sig;
-    const rk = (r) => r.x + ',' + r.y + ',' + r.w + ',' + r.h;
-    for (const e of Store.edgesOf(boardId)) {
-      const a = rects.get(e.from), b = rects.get(e.to);
-      if (!a || !b) continue;
-      const key = e.from + '>' + e.to, ka = rk(a), kb = rk(b);
-      let c = routeCache.get(key);
-      if (c && changed && !(moving && c.ka === ka && c.kb === kb && c.pts && Route.clear(c.pts, solid, a, b))) c = null;
-      if (c && (c.ka !== ka || c.kb !== kb)) c = null;
-      if (!c) {
-        let r = null;
-        try { r = Route.route(a, b, solid); } catch (err) { r = null; }
-        c = { ka, kb, pts: r };
-        routeCache.set(key, c);
+    if (sig !== routeSig) {
+      routeSig = sig;
+      const rk = (r) => r.x + ',' + r.y + ',' + r.w + ',' + r.h;
+      const occ = Route.lanes(), todo = [];
+      // While cards are dragged, keep the routes that are still clear and re-route only the others;
+      // once the drag ends, all links are routed afresh, one after the other, each keeping off the ones before it.
+      for (const e of edges) {
+        const a = rects.get(e.from), b = rects.get(e.to), c = routeCache.get(e.id);
+        const keep = moving && c && c.pts && c.ka === rk(a) && c.kb === rk(b) && Route.clear(c.pts, solid, a, b);
+        if (keep) Route.occupy(occ, c.pts); else todo.push(e);
       }
+      // short links first: cards that sit next to each other get the straight, direct lines
+      const dist = (e) => { const a = rects.get(e.from), b = rects.get(e.to); return Math.abs(a.x + a.w / 2 - b.x - b.w / 2) + Math.abs(a.y + a.h / 2 - b.y - b.h / 2); };
+      todo.sort((x, y) => dist(x) - dist(y));
+      for (const e of todo) {
+        const a = rects.get(e.from), b = rects.get(e.to);
+        let r = null;
+        try { r = Route.route(a, b, solid, occ); } catch (err) { r = null; }
+        if (r) Route.occupy(occ, r);
+        routeCache.set(e.id, { ka: rk(a), kb: rk(b), pts: r });
+      }
+    }
+    for (const e of edges) {
+      const a = rects.get(e.from), b = rects.get(e.to);
+      const c = routeCache.get(e.id) || { pts: null };
       const pts = c.pts;
       let d, mid;
       if (pts) { d = Route.path(pts); mid = Route.labelAt(pts); }
@@ -709,6 +718,7 @@ const Canvas = (() => {
         const name = c.querySelector('.file-name b'); const nm = name ? name.textContent : '';
         items.push({ label: Opener.editLabel(nm), fn: () => Explorer.openFile(it.fileId, 'edit') });
       }
+      if ((it.type === 'file' || it.type === 'image') && it.fileId && Disk.isOn()) items.push({ label: L('Show in Windows Explorer'), fn: () => Explorer.revealFile(it.fileId) });
       if (!['frame', 'note', 'folder'].includes(it.type)) items.push({ label: L('Convert to…'), sub: true, fn: () => App.typeMenu(e.clientX, e.clientY, (t) => convert(id, t), L('Convert to')) });
       items.push({ sep: true }, { label: sel.size > 1 ? L('Delete {n} cards', { n: sel.size }) : L('Delete'), key: 'Del', danger: true, fn: deleteSelected });
       return App.menu(e.clientX, e.clientY, items);
