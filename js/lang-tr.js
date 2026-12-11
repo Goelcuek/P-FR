@@ -910,4 +910,5 @@ Object.assign(TR, {
   "Drop the folder on an empty part of the canvas instead.": "Klasörü bunun yerine tuvalin boş bir yerine bırakın.",
   "Files are still being copied": "Dosyalar hâlâ kopyalanıyor",
   "If you close now, the copy stops and some files will be missing. Close anyway?": "Şimdi kapatırsanız kopyalama durur ve bazı dosyalar eksik kalır. Yine de kapatılsın mı?",
+  "Resize. Drag down to show everything; double-click to fit the content.": "Boyutlandır. Her şeyi göstermek için aşağı sürükleyin; içeriğe sığdırmak için çift tıklayın.",
 });

@@ -107,15 +107,17 @@ const Canvas = (() => {
     }
     const T = TYPES[it.type];
     const done = Rules.isDone(it);
-    el.className = `card t-${it.type}${sel.has(it.id) ? ' sel' : ''}${done ? ' done' : ''}${Rules.isOverdue(it) ? ' overdue' : ''}${matches(it) ? '' : ' dim'}`;
+    const sized = !FIXED_H.has(it.type) && !!it.h;
+    el.className = `card t-${it.type}${sized ? ' sized' : ''}${sel.has(it.id) ? ' sel' : ''}${done ? ' done' : ''}${Rules.isOverdue(it) ? ' overdue' : ''}${matches(it) ? '' : ' dim'}`;
     el.style.left = it.x + 'px';
     el.style.top = it.y + 'px';
     el.style.width = (it.w || T.w) + 'px';
-    el.style.height = FIXED_H.has(it.type) ? (it.h || T.h) + 'px' : '';
+    el.style.height = FIXED_H.has(it.type) || sized ? (it.h || T.h) + 'px' : '';
     el.style.zIndex = it.type === 'frame' ? '1' : String(Math.max(3, 10 + Math.round(it.z || 0)));
     el.style.setProperty('--tc', T.color);
     if (it.type === 'note' || it.type === 'frame') el.style.setProperty('--sw', SWATCHES[it.color] || SWATCHES.yellow);
-    el.innerHTML = Cards.html(it) + (it.type === 'frame' ? '' : '<div class="conn" title="' + U.esc(L('Drag to link to another card')) + '"></div>') + '<div class="rsz" title="' + U.esc(L('Resize')) + '"></div>';
+    const inner = Cards.html(it);
+    el.innerHTML = (sized ? `<div class="c-scroll">${inner}</div>` : inner) + (it.type === 'frame' ? '' : '<div class="conn" title="' + U.esc(L('Drag to link to another card')) + '"></div>') + '<div class="rsz" title="' + U.esc(L('Resize. Drag down to show everything; double-click to fit the content.')) + '"></div>';
     Files.hydrate(el);
     if (it.type === 'folder') Explorer.mount(el, it);
     scheduleEdges();
@@ -195,13 +197,16 @@ const Canvas = (() => {
     if (flash) { const el = els.get(id); if (el) { el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); } }
   }
 
-  const FIXED_H = new Set(['frame', 'image', 'folder']);   // cards whose height is set by resizing
+  const FIXED_H = new Set(['frame', 'image', 'folder']);   // cards whose height is always set by resizing
+  let lastCorner = { id: null, t: 0 };
+  // Every other card grows with its content; dragging its corner down gives it a fixed height (it.h),
+  // and then it shows its texts in full. Double-click the corner to fit the content again.
   const MIN = { folder: { w: 300, h: 200 } };
   function rectOf(it) {
     const el = els.get(it.id);
     const T = TYPES[it.type];
     const w = it.w || T.w;
-    const h = FIXED_H.has(it.type) ? (it.h || T.h) : (el ? el.offsetHeight : 120);
+    const h = FIXED_H.has(it.type) || it.h ? (it.h || T.h) : (el ? el.offsetHeight : 120);
     return { x: it.x, y: it.y, w, h };
   }
 
@@ -333,7 +338,8 @@ const Canvas = (() => {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2) { startPinch(); return; }
     if (e.button === 2) return;
-    const t = e.target;
+    // Right after a press the canvas can still hold the pointer: use what is really under it
+    const t = e.target === wrap ? document.elementFromPoint(e.clientX, e.clientY) || e.target : e.target;
     const cardEl = t.closest('.card');
     const id = cardEl && cardEl.dataset.id;
 
@@ -347,6 +353,15 @@ const Canvas = (() => {
     }
     if (t.closest('.rsz') && id) {
       const it = Store.item(id);
+      // Second press on the corner within a moment (double-click): the card fits its content again
+      const now = Date.now();
+      if (lastCorner.id === id && now - lastCorner.t < 450) {
+        lastCorner = { id: null, t: 0 };
+        if (it.h && !FIXED_H.has(it.type)) Store.update('items', id, { h: null }, { label: 'Resize' });
+        e.preventDefault();
+        return;
+      }
+      lastCorner = { id, t: now };
       const rc = rectOf(it);
       drag = { mode: 'resize', id, sx: e.clientX, sy: e.clientY, w: rc.w, h: rc.h };
       setSelection([id]);
@@ -451,7 +466,7 @@ const Canvas = (() => {
         const it = Store.item(drag.id); const el = els.get(drag.id);
         const mn = MIN[it.type] || { w: 160, h: 80 };
         el.style.width = Math.max(mn.w, snap(drag.w + dx / vp.z)) + 'px';
-        if (FIXED_H.has(it.type)) el.style.height = Math.max(mn.h, snap(drag.h + dy / vp.z)) + 'px';
+        if (FIXED_H.has(it.type) || it.h || Math.abs(dy) > 8) { drag.tall = true; el.style.height = Math.max(mn.h, snap(drag.h + dy / vp.z)) + 'px'; }
         scheduleEdges();
         break;
       }
@@ -527,8 +542,8 @@ const Canvas = (() => {
       case 'resize': {
         const el = els.get(d.id); const it = Store.item(d.id);
         const patch = { w: parseFloat(el.style.width) };
-        if (FIXED_H.has(it.type)) patch.h = parseFloat(el.style.height);
-        Store.update('items', d.id, patch, { label: 'Resize' });
+        if (FIXED_H.has(it.type) || d.tall) patch.h = parseFloat(el.style.height);
+        if (patch.w !== (it.w || TYPES[it.type].w) || (patch.h != null && patch.h !== it.h)) Store.update('items', d.id, patch, { label: 'Resize' });
         break;
       }
       case 'marquee':
@@ -563,7 +578,7 @@ const Canvas = (() => {
 
   function onWheel(e) {
     if (e.target.closest('#minimap')) return;
-    const scrollable = e.target.closest('.c-note, .c-check, .c-log, .fx-list');
+    const scrollable = e.target.closest('.c-scroll, .c-note, .c-check, .c-log, .fx-list');
     if (scrollable && scrollable.scrollHeight > scrollable.clientHeight && !e.ctrlKey) return;
     e.preventDefault();
     const mouseWheel = e.deltaMode === 1 || (e.deltaX === 0 && Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY));
@@ -583,6 +598,7 @@ const Canvas = (() => {
     const under = e.target === wrap ? document.elementFromPoint(e.clientX, e.clientY) || e.target : e.target;
     if (under !== e.target && under.closest('.fx')) return;
     const c = under.closest('.card');
+    if (c && under.closest('.rsz')) return;
     if (c) {
       const it = Store.item(c.dataset.id);
       if (it.type === 'image' && it.fileId) return App.lightbox(it.fileId, it.title);

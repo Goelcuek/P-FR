@@ -251,6 +251,12 @@ body.no-mini #minimap { display: none; }
   outline: 2px solid transparent; outline-offset: 1px; touch-action: none;
 }
 .card.sel { outline-color: var(--accent); }
+/* Made taller by hand: fixed height, full texts, scrolls inside */
+.card.sized { display: flex; flex-direction: column; }
+.card.sized > .c-scroll { flex: 1; min-height: 0; overflow: auto; margin-right: -6px; padding-right: 6px; scrollbar-width: thin; }
+.card.sized .c-kv { white-space: pre-wrap; word-wrap: break-word; }
+.c-whys { margin: 2px 0 0; padding-left: 18px; }
+.c-whys li { margin: 1px 0; }
 .card.lifting { box-shadow: var(--shadow-lg); }
 .card.dim { opacity: .15; }
 .card.done:not(.t-checklist) .c-title { text-decoration: line-through; text-decoration-color: var(--faint); color: var(--muted); }

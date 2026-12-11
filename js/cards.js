@@ -67,8 +67,13 @@ const Cards = (() => {
   }
 
   function body(it, n = 160) {
-    return it.body ? `<div class="c-body">${esc(U.plain(it.body, n))}</div>` : '';
+    return it.body ? `<div class="c-body">${clip(it.body, n)}</div>` : '';
   }
+  /* A card the user made taller (it.h) shows its texts in full; otherwise they are shortened */
+  let FULL = false;
+  const SIZED = new Set(['frame', 'image', 'folder']);   // always sized by hand
+  function clip(text, n) { return FULL ? esc(String(text || '').trim()) : esc(U.plain(text, n)); }
+  const lim = (n) => (FULL ? 1000 : n);
 
   /* Flatten a file tree into display rows (folders first, then files, depth-first). */
   function treeRows(node, depth = 0, out = [], maxDepth = Infinity) {
@@ -89,6 +94,7 @@ const Cards = (() => {
 
   function html(it) {
     const T = TYPES[it.type];
+    FULL = !!it.h && !SIZED.has(it.type);
     const done = Rules.isDone(it);
     const titleHtml = it.title ? esc(it.title) : `<span class="muted">${it.type === 'note' ? '' : esc(L('Untitled {type}', { type: T.label }))}</span>`;
     let statusHtml = '';
@@ -96,12 +102,12 @@ const Cards = (() => {
     else if (it.type === 'reminder') statusHtml = `<span class="pill ${it.done ? 'ok' : Rules.isOverdue(it) ? 'bad' : 'neutral'}" data-act="done">${esc(L(it.done ? 'Done' : Rules.isOverdue(it) ? 'Due now' : 'Scheduled'))}</span>`;
 
     if (it.type === 'frame') {
-      return `<div class="f-label"><span>${it.title ? esc(it.title) : esc(L('Zone'))}</span></div>${it.body ? `<div class="f-note">${esc(U.plain(it.body, 200))}</div>` : ''}`;
+      return `<div class="f-label"><span>${it.title ? esc(it.title) : esc(L('Zone'))}</span></div>${it.body ? `<div class="f-note">${clip(it.body, 200)}</div>` : ''}`;
     }
 
     if (it.type === 'image') {
       return `<div class="img-wrap" data-act="lightbox">${it.fileId ? `<img data-file="${esc(it.fileId)}" alt="" draggable="false">` : `<div class="img-empty" data-act="pickfile">${esc(L('Click to add a photo'))}</div>`}</div>
-        ${it.title || it.body ? `<div class="img-cap">${it.title ? `<b>${esc(it.title)}</b> ` : ''}${esc(U.plain(it.body, 120))}</div>` : ''}`;
+        ${it.title || it.body ? `<div class="img-cap">${it.title ? `<b>${esc(it.title)}</b> ` : ''}${clip(it.body, 120)}</div>` : ''}`;
     }
 
     let h = `<div class="c-head"><span class="c-ico">${T.icon}</span><span class="c-type">${esc(T.label)}</span>${statusHtml}</div>`;
@@ -121,13 +127,13 @@ const Cards = (() => {
         const d = it.due;
         h += `<div class="ms-date ${Rules.dueTone(it)}"><span class="dia">${U.icon('milestone')}</span><b>${d ? esc(U.fmtDate(d, true)) : esc(L('No date'))}</b><span class="rel">${d ? esc(done ? L('done') : U.rel(d)) : ''}</span></div>`;
         if (it.gate) h += `<div class="c-sub">${esc(L(it.gate))}</div>`;
-        h += checklist(it, 6) + body(it, 100);
+        h += checklist(it, lim(6)) + body(it, 100);
         break;
       }
       case 'task': {
         const pr = it.priority || 'Medium';
         h += `<div class="c-sub"><span class="prio p-${pr.toLowerCase()}">${esc(L('{p} priority', { p: L(pr) }))}</span>${it.start ? ` <span class="muted">${esc(L('from {d}', { d: U.fmtDate(it.start) }))}</span>` : ''}</div>`;
-        h += body(it, 120) + checklist(it, 5);
+        h += body(it, 120) + checklist(it, lim(5));
         break;
       }
       case 'reminder':
@@ -139,15 +145,22 @@ const Cards = (() => {
         const facts = [it.partNo && `P/N <b>${esc(it.partNo)}</b>`, it.line && `@ ${esc(it.line)}`, it.qty && `${esc(L('Qty'))} ${esc(it.qty)}`].filter(Boolean);
         if (facts.length) h += `<div class="c-facts">${facts.join(' · ')}</div>`;
         h += body(it, 110);
-        if (it.rootCause) h += `<div class="c-kv"><span>${esc(L('Root cause'))}</span>${esc(U.plain(it.rootCause, 90))}</div>`;
-        else if ((it.whys || []).some(Boolean)) h += `<div class="c-kv"><span>${esc(L('Why'))} ×${it.whys.filter(Boolean).length}</span>${esc(U.plain(it.whys.filter(Boolean).pop(), 90))}</div>`;
+        if (FULL) {
+          // Taller card: the whole problem-solving record
+          const kv = (label, v) => (v ? `<div class="c-kv"><span>${esc(L(label))}</span>${clip(v)}</div>` : '');
+          h += kv('Containment', it.containment);
+          const whys = (it.whys || []).map((w, i) => [i + 1, w]).filter(([, w]) => w);
+          if (whys.length) h += `<div class="c-kv"><span>${esc(L('5 Whys'))}</span><ol class="c-whys">${whys.map(([i, w]) => `<li value="${i}">${clip(w)}</li>`).join('')}</ol></div>`;
+          h += kv('Root cause', it.rootCause) + kv('Corrective action', it.action);
+        } else if (it.rootCause) h += `<div class="c-kv"><span>${esc(L('Root cause'))}</span>${clip(it.rootCause, 90)}</div>`;
+        else if ((it.whys || []).some(Boolean)) h += `<div class="c-kv"><span>${esc(L('Why'))} ×${it.whys.filter(Boolean).length}</span>${clip(it.whys.filter(Boolean).pop(), 90)}</div>`;
         break;
       }
       case 'risk': {
         const r = Rules.rpn(it);
         h += `<div class="rpn-row"><div class="rpn ${Rules.rpnTone(r)}"><b>${r}</b><span>${esc(L('RPN'))}</span></div><div class="sod"><span>${esc(L('S'))} <b>${it.sev}</b></span><span>${esc(L('O'))} <b>${it.occ}</b></span><span>${esc(L('D'))} <b>${it.det}</b></span></div></div>`;
         h += body(it, 100);
-        if (it.mitigation) h += `<div class="c-kv"><span>${esc(L('Mitigation'))}</span>${esc(U.plain(it.mitigation, 90))}</div>`;
+        if (it.mitigation) h += `<div class="c-kv"><span>${esc(L('Mitigation'))}</span>${clip(it.mitigation, 90)}</div>`;
         break;
       }
       case 'kpi': {
@@ -164,12 +177,12 @@ const Cards = (() => {
         break;
       }
       case 'checklist':
-        h += checklist(it, 12) || `<div class="muted small">${esc(L('Add items in the side panel'))}</div>`;
+        h += checklist(it, lim(12)) || `<div class="muted small">${esc(L('Add items in the side panel'))}</div>`;
         break;
       case 'log': {
-        const ent = (it.entries || []).slice(-4).reverse();
-        h += ent.length ? `<ul class="c-log">${ent.map((e) => `<li><span class="t">${esc(U.fmtDT(e.t))}</span>${e.who ? `<b>${esc(e.who)}:</b> ` : ''}${esc(U.plain(e.text, 120))}</li>`).join('')}</ul>` : `<div class="muted small">${esc(L('No entries yet'))}</div>`;
-        if ((it.entries || []).length > 4) h += `<div class="muted small">${esc(L('+ {n} older entries', { n: it.entries.length - 4 }))}</div>`;
+        const ent = (it.entries || []).slice(-lim(4)).reverse();
+        h += ent.length ? `<ul class="c-log">${ent.map((e) => `<li><span class="t">${esc(U.fmtDT(e.t))}</span>${e.who ? `<b>${esc(e.who)}:</b> ` : ''}${clip(e.text, 120)}</li>`).join('')}</ul>` : `<div class="muted small">${esc(L('No entries yet'))}</div>`;
+        if ((it.entries || []).length > lim(4)) h += `<div class="muted small">${esc(L('+ {n} older entries', { n: it.entries.length - lim(4) }))}</div>`;
         break;
       }
       case 'part': {
