@@ -110,7 +110,8 @@ const Cards = (() => {
         ${it.title || it.body ? `<div class="img-cap">${it.title ? `<b>${esc(it.title)}</b> ` : ''}${clip(it.body, 120)}</div>` : ''}`;
     }
 
-    let h = `<div class="c-head"><span class="c-ico">${T.icon}</span><span class="c-type">${esc(T.label)}</span>${statusHtml}</div>`;
+    const code = T.code ? `<span class="c-code">${esc(T.code)}-${String(it.no || 0).padStart(3, '0')}</span>` : '';
+    let h = `<div class="c-head">${code}<span class="c-type">${esc(T.label)}</span>${statusHtml}</div>`;
 
     if (it.type === 'note') {
       h = `<div class="c-head"><span class="c-type">${it.title ? esc(it.title) : ''}</span></div><div class="c-note md">${U.md(it.body) || `<span class="muted">${esc(L('Double-click to write…'))}</span>`}</div>`;

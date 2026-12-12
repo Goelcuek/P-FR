@@ -56,9 +56,27 @@ const Store = (() => {
     };
   })();
 
+  // Cards get a document number per type and project, like NCR-003, that never changes.
+  function nextNo(boardId, type, selfId) {
+    let mx = 0;
+    for (const x of data.items.values()) if (x.boardId === boardId && x.type === type && x.id !== selfId && x.no > mx) mx = x.no;
+    return mx + 1;
+  }
+  function numberTaken(rec) {
+    for (const x of data.items.values()) if (x.id !== rec.id && x.boardId === rec.boardId && x.type === rec.type && x.no === rec.no) return true;
+    return false;
+  }
+  // Give numbers to the cards of a project that have none yet (made before numbering existed), oldest first.
+  function numberBoard(boardId) {
+    const todo = [...data.items.values()].filter((x) => x.boardId === boardId && !x.no && TYPES[x.type] && TYPES[x.type].code)
+      .sort((a, b) => (a.created || 0) - (b.created || 0));
+    for (const x of todo) update('items', x.id, { no: nextNo(boardId, x.type, x.id) }, { history: false, touch: false });
+  }
+
   function create(kind, rec, o = {}) {
     const now = Date.now();
     rec = { created: now, updated: now, ...rec };
+    if (kind === 'items' && o.origin !== 'remote' && TYPES[rec.type] && TYPES[rec.type].code && (!rec.no || numberTaken(rec))) rec.no = nextNo(rec.boardId, rec.type, rec.id);
     write(kind, rec.id, rec, o.origin);
     if (o.history !== false) record({ kind, id: rec.id, before: null, after: U.clone(rec) }, null, o.label);
     if (kind !== 'boards') touchBoard(rec.boardId);
@@ -69,6 +87,7 @@ const Store = (() => {
     const cur = data[kind].get(id);
     if (!cur) return null;
     const next = { ...cur, ...patch };
+    if (kind === 'items' && patch.type && patch.type !== cur.type && !('no' in patch)) next.no = nextNo(next.boardId, next.type, id);
     if (o.touch !== false) next.updated = Date.now();
     if (kind === 'items') {
       const was = Rules.isDone(cur), now = Rules.isDone(next);
@@ -132,7 +151,7 @@ const Store = (() => {
   const maxZ = (bid) => itemsOf(bid).reduce((m, i) => Math.max(m, i.z || 0), 0);
 
   return {
-    data, load, on, create, update, remove, batch, undo, redo, applyRemote, itemsOf, edgesOf, allItems, owners, maxZ, setMeta,
+    data, load, on, create, update, remove, batch, undo, redo, applyRemote, numberBoard, itemsOf, edgesOf, allItems, owners, maxZ, setMeta,
     get meta() { return meta; },
     get canUndo() { return undoStack.length > 0; },
     get canRedo() { return redoStack.length > 0; },

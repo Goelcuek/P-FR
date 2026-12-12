@@ -9,7 +9,7 @@
   --ok: #2e7a4c; --warn: #9a5d0b; --bad: #b0281f; --info: #2b5d8c;
   --ok-bg: rgba(46,122,76,.09); --warn-bg: rgba(154,93,11,.10); --bad-bg: rgba(176,40,31,.08); --info-bg: rgba(43,93,140,.08); --neutral-bg: rgba(29,35,41,.05);
   --grid: rgba(29,35,41,.03); --grid2: rgba(29,35,41,.065);
-  --edge: #7d8792; --note-mix: 60%; --zone-mix: 11%; --head-mix: 10%;
+  --edge: #7d8792; --note-mix: 60%; --zone-mix: 11%;
   --shadow: 0 1px 2px rgba(29,35,41,.06); --shadow-lg: 0 6px 24px rgba(29,35,41,.16);
   --radius: 2px;
   color-scheme: light;
@@ -21,7 +21,7 @@
   --ok: #63a57d; --warn: #cf9a49; --bad: #d76a61; --info: #6c9ac6;
   --ok-bg: rgba(99,165,125,.12); --warn-bg: rgba(207,154,73,.12); --bad-bg: rgba(215,106,97,.12); --info-bg: rgba(108,154,198,.12); --neutral-bg: rgba(255,255,255,.05);
   --grid: rgba(255,255,255,.035); --grid2: rgba(255,255,255,.07);
-  --edge: #7a838d; --note-mix: 16%; --zone-mix: 9%; --head-mix: 16%;
+  --edge: #7a838d; --note-mix: 16%; --zone-mix: 9%;
   --shadow: 0 1px 2px rgba(0,0,0,.3); --shadow-lg: 0 8px 28px rgba(0,0,0,.45);
   color-scheme: dark;
 }
@@ -268,19 +268,54 @@ body.no-mini #minimap { display: none; }
 @keyframes flash { 0%, 50% { outline: 3px solid var(--accent); outline-offset: 4px; } 100% { outline-offset: 1px; } }
 
 .c-head { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; min-height: 18px; }
-/* Type coding: a coloured top edge and a lightly tinted header strip in the card type's colour */
-.card:not(.t-note):not(.t-frame) { border-top: 3px solid var(--tc); }
-.card:not(.t-note):not(.t-frame):not(.t-image) .c-head {
-  margin: -8px -10px 6px; padding: 4px 10px; min-height: 26px;
-  background: color-mix(in srgb, var(--tc) var(--head-mix), transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--tc) 22%, var(--line));
-}
-.card.sized:not(.t-note) > .c-scroll > .c-head { margin-right: -16px; }
-.card:not(.t-note) .c-type { color: color-mix(in srgb, var(--tc) 80%, var(--text)); }
-.card.done:not(.t-note):not(.t-frame) { border-top-color: var(--line2); }
-.card.done:not(.t-note):not(.t-frame):not(.t-image) .c-head { background: transparent; border-bottom-color: var(--line); }
-.card.done:not(.t-note) .c-type { color: var(--muted); }
+/* Type coding. Each kind of card borrows a cue from the real thing on the shop floor, drawn in the type's colour:
+   objective = framed (double rule), milestone = gate marker on the edge, action = plain card (the baseline),
+   reminder = push pin, issue/NCR = punched hold tag, risk = hazard stripes, KPI = gauge scale,
+   checklist = clipboard clip, log = ruled log-book paper, part/order = perforated ticket with barcode,
+   file = dog-eared sheet, folder = file folder tab. Every card also carries a document number (NCR-003). */
+.c-code { font-family: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace; font-size: 11px; font-weight: 700; color: var(--tc); letter-spacing: -.01em; white-space: nowrap; }
+.card:not(.t-note) .c-type { font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.card::before, .card::after { pointer-events: none; }
+.card.done::before, .card.done::after { filter: grayscale(1); opacity: .4; }
+.card.done .c-code { color: var(--faint); }
+
+.card.t-objective { border: 3px double color-mix(in srgb, var(--tc) 60%, var(--line2)); padding: 6px 8px 7px; }
 .card.t-objective .c-title { font-size: 15px; }
+
+.card.t-milestone { border-left: 2px solid var(--tc); }
+.card.t-milestone::before { content: ''; position: absolute; left: -8px; top: 9px; width: 11px; height: 11px; background: var(--tc); transform: rotate(45deg); box-shadow: 0 0 0 2px var(--bg); }
+
+.card.t-reminder::before { content: ''; position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--tc) 35%, #fff) 0, var(--tc) 55%); box-shadow: 0 2px 2px rgba(0,0,0,.3); }
+
+.card.t-issue .c-head { padding-left: 17px; }
+.card.t-issue::before { content: ''; position: absolute; left: 9px; top: 11px; width: 6px; height: 6px; border-radius: 50%; background: var(--bg); border: 2.5px solid var(--tc); }
+.card.t-issue::after { content: ''; position: absolute; left: -11px; top: 7px; width: 22px; height: 1.5px; background: color-mix(in srgb, var(--tc) 70%, var(--text)); transform: rotate(28deg); transform-origin: right center; }
+
+.card.t-risk { padding-left: 17px; }
+.card.t-risk::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 7px; background: repeating-linear-gradient(-45deg, var(--tc) 0 5px, color-mix(in srgb, var(--tc) 12%, var(--card)) 5px 10px); }
+
+.card.t-kpi { padding-top: 11px; }
+.card.t-kpi::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px; opacity: .7;
+  background: repeating-linear-gradient(90deg, var(--tc) 0 1px, transparent 1px 8px), linear-gradient(var(--tc), var(--tc)) bottom / 100% 1px no-repeat; }
+.card.t-kpi .kpi-val { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: -.03em; }
+
+.card.t-checklist { padding-top: 12px; }
+.card.t-checklist::before { content: ''; position: absolute; top: -6px; left: 50%; width: 46px; height: 12px; margin-left: -23px;
+  background: linear-gradient(#a3abb4, #7d8690); border: 1px solid #6a727b; border-radius: 2px 2px 3px 3px; box-shadow: 0 1px 1px rgba(0,0,0,.25); }
+
+.card.t-log { background-image: repeating-linear-gradient(transparent 0 19px, color-mix(in srgb, var(--tc) 16%, transparent) 19px 20px); background-position: 0 8px;
+  border-left: 3px double color-mix(in srgb, #c0392b 45%, var(--line2)); }
+
+.card.t-part { border-left: 2px dashed color-mix(in srgb, var(--tc) 75%, var(--line2)); padding-bottom: 12px; }
+.card.t-part::after { content: ''; position: absolute; right: 9px; bottom: 7px; width: 38px; height: 11px; opacity: .55;
+  background: repeating-linear-gradient(90deg, var(--text) 0 1px, transparent 1px 3px, var(--text) 3px 5px, transparent 5px 6px, var(--text) 6px 7px, transparent 7px 10px); }
+
+.card.t-file::after { content: ''; position: absolute; top: -1px; right: -1px; width: 15px; height: 15px;
+  background: linear-gradient(225deg, var(--bg) 0 50%, color-mix(in srgb, var(--tc) 25%, var(--card2)) 50%); box-shadow: -1px 1px 1px rgba(0,0,0,.12); }
+
+.card.t-folder::before { content: ''; position: absolute; top: -9px; left: -1px; width: 86px; height: 10px; background: var(--card);
+  border: 1px solid var(--line2); border-bottom: 0; clip-path: polygon(0 0, 88% 0, 100% 100%, 0 100%); }
 .c-ico { color: var(--tc); display: inline-flex; }
 .c-ico .ic { width: 14px; height: 14px; }
 .c-type { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

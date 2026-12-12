@@ -91,6 +91,7 @@ const Canvas = (() => {
     els.clear(); sel.clear(); selEdge = null;
     const b = Store.board(id);
     vp = b && b.viewport ? { ...b.viewport } : { x: 120, y: 120, z: 1 };
+    Store.numberBoard(id);
     for (const it of Store.itemsOf(id)) renderCard(it);
     applyVp();
     scheduleEdges();
