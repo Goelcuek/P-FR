@@ -261,6 +261,7 @@ const App = (() => {
           { label: L('Settings…'), fn: () => boardSettings(id) },
           { label: L(b.pinned ? 'Unpin' : 'Pin to top'), fn: () => Store.update('boards', id, { pinned: !b.pinned }) },
           { label: L('Duplicate'), fn: () => duplicateBoard(id) },
+          { label: L('Export to Excel (.xlsx)…'), fn: () => excel([id]) },
           { label: L('Export backup (.json)'), fn: () => exportData([id]) },
           { label: L(b.archived ? 'Unarchive' : 'Archive'), fn: () => Store.update('boards', id, { archived: !b.archived }) },
           { sep: true },
@@ -404,6 +405,8 @@ const App = (() => {
         ...(Disk.supported() ? [{ label: Disk.isOn() ? L('Data folder: {name}', { name: Disk.name }) : L('Choose a data folder…'), fn: dataFolderModal }] : []),
         ...(Disk.isOn() && !Companion.on ? [{ label: L(Opener.ready() ? 'Opening files in Windows programs: on' : 'Open files in Word, Excel…: set up'), fn: () => Opener.setup() }] : []),
         ...(Disk.supported() ? [{ sep: true }] : []),
+        ...(screen === 'board' ? [{ label: L('Export this project to Excel…'), fn: () => excel([Canvas.boardId]) }] : []),
+        { label: L('Export all projects to Excel…'), fn: () => excel([...Store.data.boards.values()].filter((b) => !b.archived).map((b) => b.id)) },
         ...(Disk.isOn() ? [] : [{ label: L('Export everything (backup)'), fn: () => exportData(null) }]),
         ...(screen === 'board' ? [{ label: L('Export this project'), fn: () => exportData([Canvas.boardId]) }, { label: L('Project settings…'), fn: () => boardSettings(Canvas.boardId) }] : []),
         { label: L('Import backup…'), fn: importBackup },
@@ -1246,6 +1249,11 @@ const App = (() => {
   }
 
   /* ---------- backup ---------- */
+  async function excel(ids) {
+    if (!ids.length) return toast(L('No projects to export'));
+    try { await Xlsx.exportProjects(ids); } catch (e) { console.error(e); toast(L('Could not create the Excel file: {e}', { e: e.message || e }), { tone: 'bad' }); }
+  }
+
   async function exportData(boardIds) {
     const boards = boardIds ? boardIds.map(Store.board).filter(Boolean) : [...Store.data.boards.values()];
     const ids = new Set(boards.map((b) => b.id));

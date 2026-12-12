@@ -106,7 +106,7 @@ const ActionsView = (() => {
         <input class="inp sm" data-f="q" placeholder="${L("Search…")}" value="${esc(st.q)}">
         <span class="spacer"></span>
         <span class="muted small">${esc(L('{n} items', { n: total }))}${overdue ? ` · <b class="bad-t">${esc(L('{n} overdue', { n: overdue }))}</b>` : ''}</span>
-        <button class="btn sm" data-a="csv" title="${L("Open in Excel")}">${L("Export CSV")}</button>
+        <button class="btn sm" data-a="csv" title="${L("The list as shown, as an Excel workbook")}">${L("Export to Excel")}</button>
         <button class="btn sm primary" data-a="new">${L("New action")}</button>
       </div>
       <div class="tbl-wrap"><table class="tbl">
@@ -135,26 +135,11 @@ const ActionsView = (() => {
       tr.onclick = () => { App.select([tr.dataset.id]); root.querySelectorAll('tr.sel').forEach((x) => x.classList.remove('sel')); tr.classList.add('sel'); };
       tr.ondblclick = () => App.focusItem(tr.dataset.id);
     });
-    root.querySelector('[data-a=csv]').onclick = () => exportCsv(list);
+    root.querySelector('[data-a=csv]').onclick = () => Xlsx.exportList(list, L('Actions')).catch((e) => toast(String(e.message || e), { tone: 'bad' }));
     root.querySelector('[data-a=new]').onclick = () => {
       if (!Canvas.boardId) return;
       Canvas.addItem('task');
     };
-  }
-
-  function exportCsv(list) {
-    // Turkish Excel expects ';' between columns
-    const sep = LANG === 'tr' ? ';' : ',';
-    const head = ['Project', 'Type', 'Title', 'Owner', 'Due', 'Status', 'Priority/Severity', 'Part no', 'Line', 'Description', 'Created', 'Completed'].map((h) => L(h));
-    const lines = [head.join(sep)];
-    for (const it of list) {
-      lines.push([
-        (Store.board(it.boardId) || {}).name, typeName(it), titleOf(it), it.owner, Rules.due(it), L(Rules.statusOf(it)),
-        it.type === 'issue' ? L(it.severity) : it.type === 'risk' ? L('RPN') + ' ' + Rules.rpn(it) : L(it.priority || ''),
-        it.partNo, it.line, U.plain(it.body, 500), it.created ? new Date(it.created).toISOString().slice(0, 10) : '', it.doneAt ? new Date(it.doneAt).toISOString().slice(0, 10) : '',
-      ].map(U.csvCell).join(sep));
-    }
-    U.download(`${L('actions')}-${U.todayStr()}.csv`, '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
   }
 
   return { init, render };

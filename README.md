@@ -60,7 +60,8 @@ You can attach files to any card, and link cards by dragging the dot on a card's
 ## Views
 
 - **Canvas**: infinite whiteboard with pan, zoom, minimap, multi-select, align, copy and paste, and undo/redo.
-- **Actions**: one list of every open item across one or all projects. Filter by owner, status, or overdue; group by owner; change status inline; export to CSV for Excel.
+- **Actions**: one list of every open item across one or all projects. Filter by owner, status, or overdue; group by owner; change status inline; export the list to Excel.
+- **Excel export**: **⋯ → Export this project to Excel…** (or all projects, or from a project's menu on the home screen) gives one .xlsx workbook with a summary sheet and one sheet per card type: actions, issues (with containment, 5 whys, root cause), risks (S/O/D/RPN), milestones, objectives, KPIs and their readings, parts, checklists, reminders, log entries, notes, files and links. Dates are real Excel dates, overdue dates are red, the header row is frozen and has filters.
 - **Timeline**: Gantt view. Drag bars to reschedule, drag a bar's edge to change its duration. Links show as dependencies, and late ones turn red.
 - **Dashboard**: overall health (automatic or set manually to Green/Amber/Red), overdue items, issues by severity, workload per person, KPI tiles, top risks.
 - **Report**: a printable weekly status report. Print it, save it as PDF, or copy it as text into an email.
@@ -148,6 +149,7 @@ js/store.js         state, persistence, undo/redo
 js/templates.js     starter boards
 js/cards.js         card rendering
 js/canvas.js        canvas interaction
+js/xlsx.js          Excel (.xlsx) export, no library needed
 js/route.js         link routing: lines go around cards, never under them
 js/inspector.js     side panel editor
 js/views.js         Actions, Timeline, Dashboard, Report
