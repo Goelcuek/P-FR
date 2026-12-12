@@ -109,7 +109,7 @@ const Canvas = (() => {
     const T = TYPES[it.type];
     const done = Rules.isDone(it);
     const sized = !FIXED_H.has(it.type) && !!it.h;
-    el.className = `card t-${it.type}${sized ? ' sized' : ''}${sel.has(it.id) ? ' sel' : ''}${done ? ' done' : ''}${Rules.isOverdue(it) ? ' overdue' : ''}${matches(it) ? '' : ' dim'}`;
+    el.className = `card t-${it.type}${FAMILY[it.type] ? ' f-' + FAMILY[it.type] : ''}${sized ? ' sized' : ''}${sel.has(it.id) ? ' sel' : ''}${done ? ' done' : ''}${Rules.isOverdue(it) ? ' overdue' : ''}${matches(it) ? '' : ' dim'}`;
     el.style.left = it.x + 'px';
     el.style.top = it.y + 'px';
     el.style.width = (it.w || T.w) + 'px';

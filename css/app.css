@@ -9,7 +9,7 @@
   --ok: #2e7a4c; --warn: #9a5d0b; --bad: #b0281f; --info: #2b5d8c;
   --ok-bg: rgba(46,122,76,.09); --warn-bg: rgba(154,93,11,.10); --bad-bg: rgba(176,40,31,.08); --info-bg: rgba(43,93,140,.08); --neutral-bg: rgba(29,35,41,.05);
   --grid: rgba(29,35,41,.03); --grid2: rgba(29,35,41,.065);
-  --edge: #7d8792; --note-mix: 60%; --zone-mix: 11%;
+  --edge: #7d8792; --note-mix: 60%; --zone-mix: 11%; --paper: 7%; --paper-ref: 16%;
   --shadow: 0 1px 2px rgba(29,35,41,.06); --shadow-lg: 0 6px 24px rgba(29,35,41,.16);
   --radius: 2px;
   color-scheme: light;
@@ -21,7 +21,7 @@
   --ok: #63a57d; --warn: #cf9a49; --bad: #d76a61; --info: #6c9ac6;
   --ok-bg: rgba(99,165,125,.12); --warn-bg: rgba(207,154,73,.12); --bad-bg: rgba(215,106,97,.12); --info-bg: rgba(108,154,198,.12); --neutral-bg: rgba(255,255,255,.05);
   --grid: rgba(255,255,255,.035); --grid2: rgba(255,255,255,.07);
-  --edge: #7a838d; --note-mix: 16%; --zone-mix: 9%;
+  --edge: #7a838d; --note-mix: 16%; --zone-mix: 9%; --paper: 11%; --paper-ref: 12%;
   --shadow: 0 1px 2px rgba(0,0,0,.3); --shadow-lg: 0 8px 28px rgba(0,0,0,.45);
   color-scheme: dark;
 }
@@ -262,60 +262,145 @@ body.no-mini #minimap { display: none; }
 .card.done:not(.t-checklist) .c-title { text-decoration: line-through; text-decoration-color: var(--faint); color: var(--muted); }
 .card.done { background: var(--card2); }
 .card.done .c-ico { color: var(--faint); }
-.card.overdue { border-color: var(--bad); box-shadow: inset 3px 0 0 var(--bad), var(--shadow); }
 .card.link-target { outline: 2px dashed var(--accent); outline-offset: 3px; }
 .card.flash { animation: flash .9s ease-out; }
 @keyframes flash { 0%, 50% { outline: 3px solid var(--accent); outline-offset: 4px; } 100% { outline-offset: 1px; } }
 
 .c-head { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; min-height: 18px; }
-/* Type coding. Each kind of card borrows a cue from the real thing on the shop floor, drawn in the type's colour:
-   objective = framed (double rule), milestone = gate marker on the edge, action = plain card (the baseline),
-   reminder = push pin, issue/NCR = punched hold tag, risk = hazard stripes, KPI = gauge scale,
-   checklist = clipboard clip, log = ruled log-book paper, part/order = perforated ticket with barcode,
-   file = dog-eared sheet, folder = file folder tab. Every card also carries a document number (NCR-003). */
-.c-code { font-family: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace; font-size: 11px; font-weight: 700; color: var(--tc); letter-spacing: -.01em; white-space: nowrap; }
-.card:not(.t-note) .c-type { font-size: 11px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); }
-.card::before, .card::after { pointer-events: none; }
-.card.done::before, .card.done::after { filter: grayscale(1); opacity: .4; }
-.card.done .c-code { color: var(--faint); }
+/* ---------- card coding ----------
+   Built on how people scan a board:
+   - Five colour families, not thirteen colours (people separate about five to seven hues at a glance).
+     The colour covers the whole card, like coloured paper in an obeya room, so it still reads when zoomed out.
+   - Actions, the most common card, stay plain white: the others stand out against them.
+   - Problems are warm (red reads as "alert"), reference material is the quietest.
+   - Each type has its own layout, so it is recognised by shape before anything is read.
+   - Status uses a shape as well as a colour, for the one in twelve men who cannot tell red from green.
+   - Only exceptions are shown: "Medium priority" is not printed on every card. */
+.card.f-goal    { --fam: #6b4fa8; }
+.card.f-work    { --fam: #2f6db0; }
+.card.f-problem { --fam: #c03a2f; }
+.card.f-measure { --fam: #2c8a55; }
+.card.f-ref     { --fam: #8a6a3a; }
+.card.f-goal, .card.f-problem, .card.f-measure, .card.f-ref {
+  background: color-mix(in srgb, var(--fam) var(--paper), var(--card));
+  border-color: color-mix(in srgb, var(--fam) 30%, var(--line2));
+}
+.card.f-ref { background: color-mix(in srgb, #c9a96a var(--paper-ref), var(--card)); }
+.card.done { filter: saturate(.25); }
+.card.done.f-goal, .card.done.f-problem, .card.done.f-measure, .card.done.f-ref, .card.done { background: var(--card2); }
+.card.overdue { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad), var(--shadow); }
 
-.card.t-objective { border: 3px double color-mix(in srgb, var(--tc) 60%, var(--line2)); padding: 6px 8px 7px; }
-.card.t-objective .c-title { font-size: 15px; }
+/* the small line naming the type: quiet, it is secondary to the title */
+.c-kick { display: flex; align-items: center; gap: 5px; min-height: 18px; margin-bottom: 2px; font-size: 11px; color: var(--muted); }
+.c-kick .k-ico { display: inline-flex; color: var(--fam, var(--muted)); }
+.c-kick .k-ico .ic { width: 13px; height: 13px; }
+.c-kick .k-num { color: var(--text); font-variant-numeric: tabular-nums; }
+.c-kick .k-num::before { content: '·'; color: var(--faint); margin-right: 5px; }
+.k-sp { flex: 1; }
+.c-title.big { font-size: 15.5px; }
+.c-id { margin-left: auto; align-self: center; font: 10.5px/1 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--faint); }
 
-.card.t-milestone { border-left: 2px solid var(--tc); }
-.card.t-milestone::before { content: ''; position: absolute; left: -8px; top: 9px; width: 11px; height: 11px; background: var(--tc); transform: rotate(45deg); box-shadow: 0 0 0 2px var(--bg); }
+/* status: shape + word, no box */
+.st { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; cursor: pointer; }
+.st:hover { color: var(--text); }
+.st i { width: 9px; height: 9px; flex: none; border-radius: 50%; border: 1.5px solid currentColor; box-sizing: border-box; }
+.st.t-info { color: var(--info); } .st.t-info i { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.st.t-warn { color: var(--warn); } .st.t-warn i { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.st.t-ok { color: var(--ok); } .st.t-ok i { background: currentColor; }
+.st.t-bad { color: var(--bad); font-weight: 600; } .st.t-bad i { border-radius: 0; background: currentColor; transform: rotate(45deg); width: 8px; height: 8px; }
+.st.t-muted i { border-style: dotted; }
 
-.card.t-reminder::before { content: ''; position: absolute; top: -6px; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--tc) 35%, #fff) 0, var(--tc) 55%); box-shadow: 0 2px 2px rgba(0,0,0,.3); }
+/* action: a round checkbox, the to-do convention everyone knows; click to move the status on */
+.tk { display: flex; gap: 9px; align-items: flex-start; }
+.tk-box { width: 17px; height: 17px; flex: none; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--faint); display: grid; place-items: center; cursor: pointer; color: #fff; box-sizing: border-box; }
+.tk-box:hover { border-color: var(--fam); }
+.tk-box .ic { width: 11px; height: 11px; stroke-width: 2.4; }
+.tk-box.t-info { border-color: var(--info); background: linear-gradient(90deg, var(--info) 50%, transparent 50%); }
+.tk-box.t-bad { border-color: var(--bad); background: radial-gradient(circle, transparent 0 3.5px, var(--bad) 3.5px); }
+.tk-box.t-ok { border-color: var(--ok); background: var(--ok); }
+.tk-main { min-width: 0; flex: 1; }
+.tk-notes { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: 11.5px; }
+.tk-st.t-info { color: var(--info); } .tk-st.t-bad { color: var(--bad); font-weight: 600; }
+.card.t-task .c-meta { padding-left: 26px; }
+.card.t-task .c-body, .card.t-task .c-check-head, .card.t-task .c-check { margin-left: 26px; }
 
-.card.t-issue .c-head { padding-left: 17px; }
-.card.t-issue::before { content: ''; position: absolute; left: 9px; top: 11px; width: 6px; height: 6px; border-radius: 50%; background: var(--bg); border: 2.5px solid var(--tc); }
-.card.t-issue::after { content: ''; position: absolute; left: -11px; top: 7px; width: 22px; height: 1.5px; background: color-mix(in srgb, var(--tc) 70%, var(--text)); transform: rotate(28deg); transform-origin: right center; }
+/* reminder: a clock face */
+.rm { display: flex; gap: 10px; align-items: flex-start; }
+.rm-clock { flex: none; min-width: 64px; padding: 5px 6px 4px; text-align: center; border: 1px solid var(--line2); background: var(--panel); line-height: 1.1; }
+.rm-clock b { display: block; white-space: nowrap; font: 600 15px/1.15 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: -.02em; }
+.rm-clock span { display: block; font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+.rm-clock.bad { border-color: var(--bad); color: var(--bad); } .rm-clock.bad span { color: var(--bad); }
+.rm-clock.done { color: var(--faint); }
+.rm-main { min-width: 0; flex: 1; }
+.rm-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.rm .btn.xs { margin-top: 6px; }
 
-.card.t-risk { padding-left: 17px; }
-.card.t-risk::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 7px; background: repeating-linear-gradient(-45deg, var(--tc) 0 5px, color-mix(in srgb, var(--tc) 12%, var(--card)) 5px 10px); }
+/* objective: a progress ring */
+.ob { display: flex; gap: 11px; align-items: center; }
+.ring { width: 52px; height: 52px; flex: none; }
+.ring .trk { fill: none; stroke: color-mix(in srgb, var(--fam) 14%, var(--line)); stroke-width: 5; }
+.ring .val { fill: none; stroke: var(--fam); stroke-width: 5; }
+.ring.t-warn .val { stroke: var(--warn); } .ring.t-bad .val { stroke: var(--bad); } .ring.t-ok .val { stroke: var(--ok); }
+.ring text { font: 600 12.5px system-ui, sans-serif; fill: var(--text); font-variant-numeric: tabular-nums; }
+.ob-main { min-width: 0; flex: 1; }
 
-.card.t-kpi { padding-top: 11px; }
-.card.t-kpi::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 5px; opacity: .7;
-  background: repeating-linear-gradient(90deg, var(--tc) 0 1px, transparent 1px 8px), linear-gradient(var(--tc), var(--tc)) bottom / 100% 1px no-repeat; }
-.card.t-kpi .kpi-val { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: -.03em; }
+/* milestone: a calendar leaf */
+.ms { display: flex; gap: 10px; align-items: flex-start; }
+.cal { flex: none; width: 46px; text-align: center; border: 1px solid color-mix(in srgb, var(--fam) 45%, var(--line2)); background: var(--panel); line-height: 1; }
+.cal .m { display: block; padding: 3px 0 2px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #fff; background: var(--fam); }
+.cal b { display: block; padding: 4px 0 1px; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal .y { display: block; padding-bottom: 3px; font-size: 9.5px; color: var(--muted); }
+.cal.bad { border-color: var(--bad); } .cal.bad .m { background: var(--bad); } .cal.bad b { color: var(--bad); }
+.cal.warn .m { background: var(--warn); }
+.ms-main { min-width: 0; flex: 1; }
+.ms-rel { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.ms-rel .gate { color: var(--text); font-weight: 600; margin-right: 6px; }
+.ms-rel .gate::after { content: '·'; color: var(--faint); margin-left: 6px; font-weight: 400; }
+.ms-rel.bad { color: var(--bad); font-weight: 600; } .ms-rel.warn { color: var(--warn); font-weight: 600; }
 
-.card.t-checklist { padding-top: 12px; }
-.card.t-checklist::before { content: ''; position: absolute; top: -6px; left: 50%; width: 46px; height: 12px; margin-left: -23px;
-  background: linear-gradient(#a3abb4, #7d8690); border: 1px solid #6a727b; border-radius: 2px 2px 3px 3px; box-shadow: 0 1px 1px rgba(0,0,0,.25); }
+/* issue: severity as a solid block, the heaviest mark on the card; safety in the yellow and black of hazard signs */
+.is-top { display: flex; align-items: center; gap: 7px; min-height: 18px; margin-bottom: 4px; font-size: 11px; color: var(--muted); }
+.sevb { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; border: 1px solid var(--line2); color: var(--muted); }
+.sevb.s-major { background: #c97a12; border-color: #c97a12; color: #fff; }
+.sevb.s-critical { background: var(--bad); border-color: var(--bad); color: #fff; }
+.sevb.s-safety { background: #f2c500; border-color: #1d2329; color: #1d2329; box-shadow: inset 0 0 0 1px #1d2329; }
+.is-steps { display: flex; align-items: center; gap: 7px; margin-top: 5px; font-size: 11.5px; color: var(--text); cursor: pointer; }
+.is-steps:hover span { text-decoration: underline; }
+.is-steps .stepper span { width: 14px; }
+.is-steps .stepper span.on { background: var(--fam); border-color: var(--fam); }
 
-.card.t-log { background-image: repeating-linear-gradient(transparent 0 19px, color-mix(in srgb, var(--tc) 16%, transparent) 19px 20px); background-position: 0 8px;
-  border-left: 3px double color-mix(in srgb, #c0392b 45%, var(--line2)); }
+/* risk: the RPN as a heat cell, like one square of a risk matrix */
+.rk { display: flex; gap: 10px; align-items: flex-start; }
+.heat { flex: none; width: 52px; padding: 6px 0 5px; text-align: center; color: #fff; background: var(--ok); line-height: 1; }
+.heat b { display: block; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.heat span { display: block; font-size: 9px; letter-spacing: .08em; margin-top: 3px; opacity: .9; }
+.heat.t-warn { background: #c97a12; } .heat.t-bad { background: var(--bad); }
+.rk-main { min-width: 0; flex: 1; }
+.rk .sod { display: block; margin-top: 3px; font-size: 11.5px; }
 
-.card.t-part { border-left: 2px dashed color-mix(in srgb, var(--tc) 75%, var(--line2)); padding-bottom: 12px; }
-.card.t-part::after { content: ''; position: absolute; right: 9px; bottom: 7px; width: 38px; height: 11px; opacity: .55;
-  background: repeating-linear-gradient(90deg, var(--text) 0 1px, transparent 1px 3px, var(--text) 3px 5px, transparent 5px 6px, var(--text) 6px 7px, transparent 7px 10px); }
+/* KPI: the number is the figure, everything else is ground */
+.card.t-kpi .kpi-name { font-size: 13px; font-weight: 600; color: var(--muted); }
+.card.t-kpi .kpi-val { font-size: 32px; letter-spacing: -.02em; }
 
-.card.t-file::after { content: ''; position: absolute; top: -1px; right: -1px; width: 15px; height: 15px;
-  background: linear-gradient(225deg, var(--bg) 0 50%, color-mix(in srgb, var(--tc) 25%, var(--card2)) 50%); box-shadow: -1px 1px 1px rgba(0,0,0,.12); }
+/* log: entries on a time line */
+.card.t-log .c-log { border-left: 1.5px solid color-mix(in srgb, var(--fam) 40%, var(--line)); margin-left: 4px; overflow: visible; max-height: none; }
+.card.t-log .c-log li { position: relative; padding: 3px 0 4px 11px; border-top: 0; }
+.card.t-log .c-log li::before { content: ''; position: absolute; left: -4.5px; top: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--fam); }
 
-.card.t-folder::before { content: ''; position: absolute; top: -9px; left: -1px; width: 86px; height: 10px; background: var(--card);
-  border: 1px solid var(--line2); border-bottom: 0; clip-path: polygon(0 0, 88% 0, 100% 100%, 0 100%); }
+/* part: the part number first, the way it is read off a label */
+.pn { font: 600 15px/1.2 ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: -.01em; margin: 1px 0 1px; }
+.card.t-part .pn + .c-title { font-weight: 500; font-size: 13px; color: var(--muted); }
+
+/* file: a document badge in the colours people already know from Word, Excel, PowerPoint and PDF */
+.fl { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+.fbadge { flex: none; display: grid; place-items: end center; width: 38px; height: 46px; padding-bottom: 6px; box-sizing: border-box; font: 700 10px/1 ui-monospace, Consolas, monospace; color: #fff; background: #6b7682;
+  clip-path: polygon(0 0, 72% 0, 100% 22%, 100% 100%, 0 100%); }
+.fbadge[data-kind=word] { background: #2b579a; } .fbadge[data-kind=excel] { background: #217346; } .fbadge[data-kind=ppt] { background: #c4462b; }
+.fbadge[data-kind=pdf] { background: #b3261e; } .fbadge[data-kind=cad] { background: #1f6f78; } .fbadge[data-kind=img] { background: #7a4e9e; }
+.fbadge[data-kind=zip] { background: #5f5f5f; } .fbadge[data-kind=mail] { background: #0f6cbd; }
+.fl-main { min-width: 0; flex: 1; }
+.fl .file-name { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.fl:hover .c-title { text-decoration: underline; }
 .c-ico { color: var(--tc); display: inline-flex; }
 .c-ico .ic { width: 14px; height: 14px; }
 .c-type { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

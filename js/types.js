@@ -18,6 +18,16 @@ const TONE = {
 };
 const tone = (s) => TONE[s] || 'neutral';
 
+/* Card families. Five groups instead of thirteen colours: people tell apart about five to seven colours at a
+   glance, so each family gets one, and the card's layout tells the types inside a family apart. */
+const FAMILY = {
+  objective: 'goal', milestone: 'goal',
+  task: 'work', checklist: 'work', reminder: 'work',
+  issue: 'problem', risk: 'problem',
+  kpi: 'measure', log: 'measure',
+  part: 'ref', file: 'ref', image: 'ref', folder: 'ref',
+};
+
 const SWATCHES = {
   yellow: '#e9dc9c', orange: '#e6c39c', pink: '#e2bcc4', purple: '#c9c2e0',
   blue: '#b8cde2', green: '#bcd8c4', teal: '#b5d6d2', slate: '#cbd2db', red: '#e2b7b3', white: '#f4f5f7',
@@ -35,7 +45,7 @@ const TYPES = {
     fields: ['title', 'status', 'progress', 'owner', 'due', 'body', 'tags', 'attachments'],
   },
   milestone: {
-    label: L('Milestone'), icon: '', code: 'MS', color: '#a8820c', w: 260, key: 'm', desc: L('Gate or key date with deliverables'),
+    label: L('Milestone'), icon: '', code: 'MS', color: '#6b4fa8', w: 260, key: 'm', desc: L('Gate or key date with deliverables'),
     defaults: () => ({ status: 'Planned', gate: '', due: U.addDays(U.todayStr(), 14), owner: '', body: '', checklist: [] }),
     fields: ['title', 'status', 'gate', 'due', 'owner', 'checklist', 'body', 'tags', 'attachments'],
     labels: { checklist: L('Deliverables / gate criteria') },
@@ -47,7 +57,7 @@ const TYPES = {
     labels: { checklist: L('Sub-steps') },
   },
   reminder: {
-    label: L('Reminder'), icon: '', code: 'REM', color: '#a0447c', w: 240, key: 'r', desc: L('Pops up and notifies you at a set time'),
+    label: L('Reminder'), icon: '', code: 'REM', color: '#2f6db0', w: 240, key: 'r', desc: L('Pops up and notifies you at a set time'),
     defaults: () => ({ remindAt: defaultRemindAt(), repeat: 'none', done: false, body: '' }),
     fields: ['title', 'remindAt', 'repeat', 'done', 'body', 'tags'],
   },
@@ -64,7 +74,7 @@ const TYPES = {
     labels: { body: L('Problem description (what / where / when / how many)') },
   },
   risk: {
-    label: L('Risk'), icon: '', code: 'RSK', color: '#cf6f1c', w: 260, key: 'x', desc: L('FMEA-style risk with RPN'),
+    label: L('Risk'), icon: '', code: 'RSK', color: '#c03a2f', w: 260, key: 'x', desc: L('FMEA-style risk with RPN'),
     defaults: () => ({ status: 'Open', sev: 5, occ: 5, det: 5, owner: '', due: '', body: '', mitigation: '' }),
     fields: ['title', 'status', 'rpn', 'owner', 'due', 'body', 'mitigation', 'tags', 'attachments'],
     labels: { body: L('Failure mode / effect') },
@@ -75,35 +85,35 @@ const TYPES = {
     fields: ['title', 'kpi', 'owner', 'body', 'tags'],
   },
   checklist: {
-    label: L('Checklist'), icon: '', code: 'CHK', color: '#14858a', w: 260, key: 'c', desc: L('Audit, startup or gate checklist'),
+    label: L('Checklist'), icon: '', code: 'CHK', color: '#2f6db0', w: 260, key: 'c', desc: L('Audit, startup or gate checklist'),
     defaults: () => ({ checklist: [], owner: '', due: '' }),
     fields: ['title', 'owner', 'due', 'checklist', 'tags', 'attachments'],
   },
   log: {
-    label: L('Log'), icon: '', code: 'LOG', color: '#5d6b7c', w: 300, key: 'l', desc: L('Timestamped shift / gemba / meeting log'),
+    label: L('Log'), icon: '', code: 'LOG', color: '#2c8a55', w: 300, key: 'l', desc: L('Timestamped shift / gemba / meeting log'),
     defaults: () => ({ entries: [] }),
     fields: ['title', 'log', 'tags'],
   },
   part: {
-    label: L('Part / Order'), icon: '', code: 'PRT', color: '#8a5a2e', w: 260, key: 'p', desc: L('Part, tool or machine on order'),
+    label: L('Part / Order'), icon: '', code: 'PRT', color: '#8a6a3a', w: 260, key: 'p', desc: L('Part, tool or machine on order'),
     defaults: () => ({ status: 'Ordered', partNo: '', supplier: '', po: '', qty: '', eta: U.addDays(U.todayStr(), 21), owner: '', body: '' }),
     fields: ['title', 'status', 'partNo', 'supplier', 'po', 'qty', 'eta', 'owner', 'body', 'tags', 'attachments'],
     labels: { qty: L('Quantity') },
   },
   file: {
-    label: L('File'), icon: '', code: 'DOC', color: '#55677d', w: 240, desc: L('Drawing, spec, report, spreadsheet…'),
+    label: L('File'), icon: '', code: 'DOC', color: '#8a6a3a', w: 240, desc: L('Drawing, spec, report, spreadsheet…'),
     defaults: () => ({ fileId: null, body: '' }),
     fields: ['title', 'fileslot', 'body', 'tags'],
     labels: { body: L('Comment') },
   },
   image: {
-    label: L('Image'), icon: '', code: 'IMG', color: '#55677d', w: 320, h: 240, desc: L('Photo from the floor, defect, layout'),
+    label: L('Image'), icon: '', code: 'IMG', color: '#8a6a3a', w: 320, h: 240, desc: L('Photo from the floor, defect, layout'),
     defaults: () => ({ fileId: null, body: '' }),
     fields: ['title', 'fileslot', 'body', 'tags'],
     labels: { body: L('Caption') },
   },
   folder: {
-    label: L('Folder'), icon: '', code: 'DIR', color: '#55677d', w: 480, h: 340, desc: L('Many files in one tile, with their folders kept'),
+    label: L('Folder'), icon: '', code: 'DIR', color: '#8a6a3a', w: 480, h: 340, desc: L('Many files in one tile, with their folders kept'),
     defaults: () => ({ files: [], body: '' }),
     fields: ['title', 'filelist', 'body', 'tags'],
     labels: { body: L('Comment') },

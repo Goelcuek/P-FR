@@ -111,7 +111,7 @@ const Files = (() => {
       });
     }
     for (const n of root.querySelectorAll('[data-fileicon]')) {
-      meta(n.dataset.fileicon).then((m) => { if (m) n.textContent = iconFor(m.name, m.type); });
+      meta(n.dataset.fileicon).then((m) => { if (m) { n.textContent = iconFor(m.name, m.type); n.dataset.kind = U.fileKind(m.name, m.type); } });
     }
   }
 

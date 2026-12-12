@@ -65,6 +65,7 @@ Object.assign(TR, {
   "Rename…": "Yeniden adlandır…",
   "Saved “{name}” ({n} files)": "“{name}” kaydedildi ({n} dosya)",
   "Show in Windows Explorer": "Windows Gezgini'nde göster",
+  "Card number": "Kart numarası",
   "This file is only in the browser, not in the data folder, so it cannot be shown in Windows Explorer.": "Bu dosya yalnızca tarayıcıda, veri klasöründe değil; bu yüzden Windows Gezgini'nde gösterilemez.",
   "Size": "Boyut",
   "The data folder is not connected": "Veri klasörü bağlı değil",

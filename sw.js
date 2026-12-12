@@ -1,5 +1,5 @@
 /* Offline cache: serve the app shell from cache, refresh it in the background. */
-const CACHE = 'pfr-v9';
+const CACHE = 'pfr-v10';
 const SHELL = ['./', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icon.svg',
   'js/i18n.js', 'js/lang-tr.js', 'js/util.js', 'js/icons.js', 'js/zip.js', 'js/db.js', 'js/companion.js', 'js/disk.js', 'js/sync.js', 'js/explorer.js', 'js/types.js', 'js/store.js', 'js/templates.js', 'js/cards.js',
   'js/route.js', 'js/canvas.js', 'js/inspector.js', 'js/views.js', 'js/app.js'];

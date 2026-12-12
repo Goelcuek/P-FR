@@ -38,6 +38,19 @@ const U = {
     if (isNaN(d)) return '';
     return d.toLocaleString(LOCALE, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   },
+  // The family a file belongs to, for colouring its badge the way people know it (Word blue, Excel green, PDF red…).
+  fileKind(name, type) {
+    const e = String(name || '').toLowerCase().split('.').pop();
+    if (/^(docx?|docm|dotx|odt|rtf)$/.test(e)) return 'word';
+    if (/^(xlsx?|xlsm|xlsb|csv|ods)$/.test(e)) return 'excel';
+    if (/^(pptx?|pptm|odp)$/.test(e)) return 'ppt';
+    if (e === 'pdf') return 'pdf';
+    if (/^(dwg|dxf|step|stp|iges|igs|sldprt|sldasm|slddrw|ipt|iam|idw|catpart|catproduct|prt|x_t|stl|3mf)$/.test(e)) return 'cad';
+    if (/^image\//.test(type || '') || /^(png|jpe?g|gif|bmp|webp|tiff?|heic|svg)$/.test(e)) return 'img';
+    if (/^(zip|7z|rar|tar|gz)$/.test(e)) return 'zip';
+    if (/^(msg|eml)$/.test(e)) return 'mail';
+    return 'other';
+  },
   fmtTime(v) { const d = new Date(v); return d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); },
   ago(ts) {
     if (!ts) return '';
